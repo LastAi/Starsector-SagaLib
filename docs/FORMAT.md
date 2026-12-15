@@ -102,6 +102,7 @@ in the loaded JSON. **Never rename or remove a saved field or class after 1.0.**
 | `SF_IsTarget <quest> <var> [person|spawned]` | condition | SagaLib 1.2: the dialog is at the quest's random target: its entity, its market, or (a system target) anything in that system; `person`: talking to its person; `spawned`: at what SF_SpawnAtTarget placed. |
 | `SF_SpawnAtTarget <quest> <var> <entity|derelict> <type> [where]` | script | SagaLib 1.2: vanilla's mission spawning near the target (see "Random targets"). |
 | `SF_RollPool <pool> [object|global]` | both | SagaLib 1.2: pick one entry of a random pool by weight into `$sagaforge_pick` (see "Pools"). As a condition: true when an entry, not `nothing`, was picked. |
+| `SF_Add <key> <amount> [min <n>] [max <n>]` | script | SagaLib 1.5: adds to a number in memory (negative: takes away) and keeps it between the limits; unset or not a number counts as 0; amount and limits are numbers or memory keys (`max $global.hp_max`). Rules alone have only `$x++` / `$x--` and no cap. In Saga Forge's texts, `$global.x` shows a whole number as `2`, not the float's `2.0`. |
 | `SF_HasMod <mod id> [more…]` | condition | SagaLib 1.3: every listed mod **counts**: enabled when this game started and still enabled (see "Other mods and mod conditions"). `!SF_HasMod <id>`: it doesn't count. |
 | `SF_HasAnyMod <mod id> [more…]` | condition | SagaLib 1.3: at least one of them counts. |
 | `SF_StartBounty <bounty>` | script | SagaLib 1.3: the player takes a MagicLib bounty, through the guarded bridge (see "MagicLib bounties"); without MagicLib it does nothing. |
@@ -1172,15 +1173,16 @@ check, and `"offer"` steps may say `"away": "<person>"`.
 ## MagicLib bounties (SagaLib 1.3, task #59)
 
 A quest can start a MagicLib bounty and test its state. MagicLib is never a dependency of SagaLib:
-the bridge (`src-optional/magiclib`, compiled against MagicLib 1.5.6's jar into the same
-`jars/SagaLib.jar`) is loaded by class name only when MagicLib is enabled (`game/MagicBounties`),
+the bridge (`src-optional/magiclib`, compiled against the newest installed MagicLib's jar into the same
+`jars/SagaLib.jar`; checked against MagicLib 1.5.6 and 1.6.1, and one jar works with both: see
+"MagicLib versions" below) is loaded by class name only when MagicLib is enabled (`game/MagicBounties`),
 and nothing SagaLib always loads names a MagicLib class. Without MagicLib every bounty is
 `unavailable` and `SF_StartBounty` does nothing but log why. A content mod that uses these
 commands lists MagicLib in its `mods.json` (optional by default; Saga Forge adds it only then).
 
 | Command | Use | Effect |
 |---|---|---|
-| `SF_StartBounty <bounty>` | script | The player takes the bounty, as if accepted on MagicLib's board: MagicLib creates it if its board hasn't yet (`createActiveBounty`: the place is picked and the fleet spawned), then `acceptBounty` with the scaled credit reward, `job_reputation_reward` and `job_forFaction`; the dialog gets MagicLib's own "Accepted job: <name>" line (`mb_accepted`). Only when the bounty is `offered`; a bounty already taken or ended stays as it is. |
+| `SF_StartBounty <bounty>` | script | The player takes the bounty, as if accepted on MagicLib's board: MagicLib creates it if its board hasn't yet (`createActiveBounty`: the place is picked and the fleet spawned), then `acceptBounty` with `job_reputation_reward` and `job_forFaction` (and, before MagicLib 1.5.8, the scaled credit reward); the dialog gets MagicLib's own "Accepted job: <name>" line (`mb_accepted`). Only when the bounty is `offered`; a bounty already taken or ended stays as it is. |
 | `SF_BountyState <bounty> <state> [more states…]` | condition | The bounty is in one of these states (below). Negate with `!`. |
 
 **States**, read from the memory keys MagicLib itself sets (the bounty's `job_memKey`, `$<id>` by
@@ -1305,6 +1307,20 @@ loadCSV gives them) and `encounters` (encounter files), and steps `{"settings": 
 text"}}` (an apply with these player values; `{}` = no LunaLib), `{"credits": [quest, reward],
 "is": n}`, `{"fleetPoints": encounter, "is": n}` and `{"unset": [keys]}`.
 
+### MagicLib versions (SagaLib 1.5.0, task #88)
+
+Checked against MagicLib 1.5.6 and 1.6.1. MagicLib 1.5.8 changed `ActiveBounty.acceptBounty` from
+`(source, rewardCredits, rewardReputation, rewardFaction)` to `(source, rewardReputation,
+rewardFaction)` (the credits are now worked out when the bounty is created). `core/BountyAccept` looks
+the method up when a quest accepts a bounty (method handles), so one `SagaLib.jar` works with either
+MagicLib. When MagicLib's `mod_info.json` version is **1.5.8 or later** (1.5.8rc2, 1.6.0, 1.6.1, …)
+only the new 3-argument form is used, never the old one; with an older or unreadable version the new
+form is tried first, then the old one. The first accept logs which form it used ("MagicLib 1.6.1:
+bounties are accepted with its new acceptBounty(source, reputation, faction) …"), and the credit reward is the same as
+MagicLib's own board gives. With no form it knows, `SF_StartBounty` logs why and does nothing. The
+achievements calls are the same in both versions. `build.sh` builds the bridge against the newest
+`MagicLib*` folder under the mods folder and says which ("built magiclib (against MagicLib-1.6.1)").
+
 ## MagicLib achievements (SagaLib 1.3, task #65)
 
 A content mod's achievements are rows of its own `data/config/magic_achievements.csv`, MagicLib's
@@ -1421,6 +1437,44 @@ put SagaLib's classes into the jar; the mod needs SagaLib as a dependency (Saga 
 `lastai_sagalib` 1.4.0). The game's class loader refuses most of `java.io`, `java.nio.file.File*`
 and `java.lang.reflect` in mod classes, plugins included.
 
+### Shared plugins: another mod's plugin (SagaLib 1.5)
+
+Nothing extra is needed to run another mod's plugin: `getInstanceOfScript` loads from every enabled
+mod's jars, so `SF_RunPlugin lastai.cardtable.PokerTable …` in mod B runs Card Table Lab's class
+when Card Table Lab is enabled. Without it the call fails as any missing class does (one error
+line, the result key unset, the dialog goes on). So:
+
+- **A required provider** goes into mod B's `mod_info.json` dependencies (the game then won't start
+  B without it).
+- **An optional provider**: whatever runs its plugin is guarded with the mod conditions above
+  (`SF_HasMod <id>` on the option or Branch case that leads there, or `modsWith` on the item).
+- **Its visuals and image sets** are in the same registry as everyone's (visuals, card sets and
+  image sets of every visuals file, by id), so mod B's visual may nest the provider's visual
+  (`"visual": "ctl_seat"`) or show its images (`"set:ctl_deck/{$global.ctl_b1}"`). The images stay
+  in the provider's folder; nothing is copied. A **visual** may carry `modsWith` / `modsWithout` /
+  `modsAny` (as content items do): when they don't hold with the mods **enabled now** (visuals are
+  read when the game starts, before any save's start record), SagaLib leaves the visual out and
+  logs one info line (`skipped visual <id>: needs <mod> (not enabled)`) instead of the nesting error
+  a missing inner visual would give. Saga Forge writes `modsWith` on a visual that uses an optional
+  mod's visuals or image sets.
+- **The keys a plugin writes belong to its mod** (`$global.ctl_*` for Card Table Lab): every mod
+  that runs the plugin reads and changes the same keys, so there is one state, not one per mod.
+  Plugin authors: keep your keys under your mod's prefix, describe them for other mods (below), and
+  give a "start over" argument when a state left open could get in the way (Card Table Lab's
+  `sit fresh=true` cashes out a game the player left without cashing out). A consumer that needs
+  its own record copies what it needs into its own keys after the call (e.g. "won at Vey's table").
+- **The description for editors**: Saga Forge's Export writes the provider's plugin descriptions to
+  `data/sagaforge/plugins.json` (args with the values they take, results, the keys written with a
+  sample and a meaning). SagaLib and the game don't read it (it has no content.csv row); other mods'
+  Saga Forge reads it to offer the class, its args and results, and to count its keys as set.
+
+```json
+{"format": 1, "mod": "CardTableLab", "plugins": [{"className": "lastai.cardtable.PokerTable", "name": "Poker table",
+  "args": [{"key": "action", "choices": ["sit", "call", "raise", "fold", "next", "cashout", "tick"], "default": "sit"}],
+  "results": [{"id": "your_turn"}, {"id": "hand_over"}],
+  "writes": [{"key": "$global.ctl_pot", "type": "number", "sample": "150", "help": "chips in the pot"}]}]}
+```
+
 ## Nexerelin quest skip (SagaLib 1.3, task #65)
 
 Nexerelin's new-game "skip quests" screen lists quest chains from every mod's
@@ -1449,6 +1503,485 @@ The quest JSON's optional **`skip`** section (only for a quest in a chain):
 `rewards` are Reward objects (as in `rewards`, `creditsScale` included); Saga Forge copies those on
 the way to the chosen ending and adds one for the direct credits, reputation, items, XP and story
 points there. Missing or empty: nothing is given.
+
+## Presentation: formats, layers, option cards, layouts, menus (SagaLib 1.5)
+
+Additions for how a dialog looks; nothing here changes how vanilla's dialog, rules or other mods'
+visuals work. All of it goes through the dialog's public API (the visual panel's
+`showCustomPanel`, the text panel's tooltips, the option panel's tooltip appenders, the dialog's
+text-panel setters, vanilla's `PaginatedOptions` and `showCustomVisualDialog`, which vanilla's
+Eventide duel uses). Findings and what was checked in game: `docs/PRESENTATION.md`; the in-game
+demo is EditorScratchpadMod's "SagaLib 1.5 presentation demo" (task #96).
+
+### Visuals and card sets (`data/sagaforge/visuals/<name>.json`, content.csv type `visuals`)
+
+```json
+{"format": 1,
+ "visuals": [
+   {"id": "hel_dock", "image": "illustrations:hel_felicette_dock", "format": "letterbox", "frame": ["rounded", "border"]},
+   {"id": "hel_memory", "image": "illustrations:hel_tyger_memory", "format": "square", "frame": "tint"},
+   {"id": "hel_bar", "image": "illustrations:space_bar", "parallax": 8,
+    "layers": [
+      {"id": "light", "image": "graphics/x/glow.png", "x": 0.25, "y": 0.3, "blend": "additive", "opacity": 0.8,
+       "animation": {"type": "pulse", "seconds": 2}},
+      {"id": "speaker", "image": "person:hel_felicette", "x": 0.8, "y": 1, "anchor": "bottom", "scale": 1.2, "parallax": 14}]},
+   {"id": "hel_sheet", "image": "graphics/x/sheet.png", "animation": {"type": "sheet", "columns": 4, "rows": 2, "frames": 8, "fps": 10}},
+   {"id": "hel_pan", "image": "illustrations:hel_great_cat", "animation": {"type": "pan", "seconds": 12, "zoom": 1.15, "x": 0.5, "y": 0}},
+   {"id": "hel_slides", "images": ["a", "b", "c"], "animation": {"type": "slideshow", "hold": 4, "fade": 1}}
+ ],
+ "cards": [
+   {"id": "hel_pick", "width": 480, "height": 300,
+    "cards": [{"option": "hel_q_smuggler", "title": "The Smuggler", "text": "Quick and quiet.", "image": "illustrations:pirate_bar"}]},
+   {"id": "hel_trade", "style": "icons", "size": 56,
+    "cards": [{"option": "hel_buy_fuel", "title": "Fuel", "image": "item:fuel"}]}
+ ]}
+```
+
+**Image references** (visuals, layers, cards, option tooltips, menus):
+`"category:key"` names an image of settings.json `graphics` (`illustrations:…`, `characters:…`); a
+value with a `/` is a file path (loaded once); a bare key is an illustration; `person:<id>` is an
+important person's portrait as it is when shown (`person:player`: the player's); `item:<id>` a
+commodity's or special item's icon; `ship:<variant or hull id>` the hull's sprite. A missing image or
+person is logged once (`[SagaLib] image "…" not found`) and draws nothing.
+
+**Views** (1.5.0): any image reference may end in `#x,y,w,h`, a rectangle of the image in its own
+pixels from its top-left (`graphics/sagaforge/mymod_bar.png#0,128,1024,256`). Visuals, layers and
+cards then show only that rectangle, as if it were the whole image: `fit`, a layer's default size,
+a sheet animation's cells (cut from the view), pan, parallax and blur all work inside it. Saga Forge
+writes its crops this way, so a crop moved inside its file needs no new file, several crops share one
+texture, and a part of the game's own illustration can be shown without copying it. Option tooltips,
+icons and menu pictures show the whole image. A view that isn't four numbers, or lies outside the
+image, is logged once and the whole image shows.
+
+**`format`** (the mock-up's A–G, `docs/mockups/illustration-formats.html`; sizes in UI pixels):
+
+| format | size | where |
+|---|---|---|
+| `standard` (A, default) | 480 × 300 | the picture column (vanilla's illustration size) |
+| `square` (B) | 300 × 300 | the picture column, from its top |
+| `portrait` (C) | 320 × 480 | the picture column, from its top |
+| `letterbox` (D) | 480 × 206 | the picture column |
+| `banner` (E) | the text's and column's width × 300 (set `height` for a shorter one: 248 leaves about 7 lines of text, 165 about 12, against 5 at 300) | across the top; the text moves down (`SF_Layout banner`), the options stay |
+| `column` (F) | 480 × the column's height | the picture column, top to the dialog's bottom |
+| `strip` (G) | the text's width × 130 | in the text (scrolls with it) |
+
+The mock-up's H, `backdrop` (a picture behind the text), doesn't work in game: the picture panel
+is drawn after the text and options, so it covers them. `format: backdrop` is reported as an error
+and shown as `standard`.
+
+`width` / `height` (16–4000) replace the format's size. A picture narrower than the column (B, C,
+or a smaller `width`) sits by **`align`**: `center` (default), `outer` (against the dialog's outer
+edge, where a standard picture's right edge is) or `inner` (next to the text). **`widenText`**
+(`true`): the text panel widens into the room the narrower picture leaves (the picture column
+moves out with it, so the picture ends at the outer edge; done as width and x offset both +the room, since a wider text panel grows to the left); `SF_Layout default` undoes it. Banner
+and column are drawn outside their panel from the picture column's top-left corner (dev mode logs
+where each visual is drawn, once). Inline (in the text, a card, a menu) a visual wider than its
+room is scaled down with its aspect kept.
+
+**Frames** (any format): `frame` is one name or a list: `plain` (none), `rounded` (corner radius
+16), `soft` (24 px fading out at the edge), `border` (2 px), `tint` (a faded, warm "memory" tint).
+`radius`, `soft`, `border`, `borderColor` (`[r,g,b]`, `[r,g,b,a]` 0–255 or `"#rrggbb[aa]"`;
+default: the player's UI colour) and `tint` set the values exactly. `fit`: `cover` (default: fills
+the box, crops the overflow), `contain` (the whole image, aspect kept), `stretch`. The key `shape`
+(cut-outs of the 1.5 prototype) is an error: they are parked in `docs/parked/cutout-shapes/`.
+
+**Layers**: `layers` are drawn over the background (`image`/`images`; a visual may have only
+layers) in the order listed, each clipped to the visual's box. A layer has `image`/`images`, `fit`
+(default `stretch`), `tint` and its own `animation` (as below), plus: `id` (for `SF_Layer`), `x` /
+`y` (where its anchor sits, fractions of the box from the top-left; default 0.5), `anchor`
+(`center`, `top`, `bottom`, `left`, `right`, `topleft`, `topright`, `bottomleft`, `bottomright`),
+`width` / `height` (in the visual's own pixels; default the image's size), `scale`, `opacity` (0–1),
+`blend` (`normal` or `additive`, for lights), `parallax` (pixels it moves at full shift) and
+`hidden`. Layer sizes scale with the visual when it is drawn smaller than its `width` (or the
+format's width). The visual's own `parallax` moves the background (zoomed in just enough to hide
+its edges): with **`parallaxStyle`** `camera` (default) the same way as the layers, as when the
+viewer moves, so give the far background the smallest value and the nearest layer the largest
+(e.g. 4 / 8 / 14); with `pivot` the other way, as if the eye turned around a point in the scene. A soft edge fades only the background; layers are clipped square to the
+box.
+
+**Parallax** follows the mouse in UI pixels, measured against the dialog window (the same feel at
+any resolution and UI scale). The visual's **`parallaxMode`**:
+- `options` (default): the scene sits centred while the mouse is in the middle of the options (under
+  the text, where the player's mouse mostly is) and is shifted fully when the mouse reaches an edge
+  of the dialog window, on each side separately.
+- `window`: centred with the mouse in the middle of the dialog window; full shift at its edges.
+- `motion`: moving the mouse pushes the scene that way (moving it a quarter of the window's width
+  at once shifts it fully) and it drifts back to the middle wherever the mouse rests: **`parallaxReturn`**
+  is the seconds in which it drifts half-way back (default 1; 0 = it stays where it was pushed).
+
+Inline copies (in the text, a card, a menu) measure around the middle of the last dialog window
+shown. The shift is eased, so a jump of the mouse glides.
+
+**Blur and depth of field** (experimental): **`blur`** on a visual (its background) or a layer
+blurs it by that many of the visual's pixels. **`depthOfField`** `{"focus": …, "blur": 0.5, "max":
+6}` blurs each part by its distance in depth from the focus, the depth being its `parallax` (the
+background's is the visual's own): `blur` pixels per unit of parallax away from the focus, at most
+`max`, plus the part's own `blur`. `focus` is a depth, `"background"` or a layer's id (its
+parallax). `SF_Focus` moves it. **`follow`** `[{"x": -1, "focus": "room"}, {"x": 0, "focus":
+"background"}, {"x": 1, "focus": "officer"}]` lets the mouse drive the focus, measured the same way
+as the parallax (its `parallaxMode`, eased): `x` is the mouse's position −1..1 (−1 the window's left
+edge, 0 the parallax's rest point, 1 the right edge; `axis` `"y"` uses up/down instead). Between two
+points each part's blur cross-fades from one point's focus to the next (the focus doesn't sweep
+through the depths in between). With `follow` and no `focus` the scene starts following the mouse;
+with both it starts at `focus` and `SF_Focus <visual> mouse` switches to following. Drawn by a GLSL shader reading the image directly (a disk of 40
+samples, alpha-weighted so transparent pixels don't darken a figure's edges); where the driver has
+no OpenGL 2.0 shaders, or the shader doesn't compile, starsector.log says so once and everything is
+drawn sharp. A blur can't spread past its layer's own rectangle.
+
+**Video memory**: images a visual names by **file path** load the first time the visual shows and
+**stay loaded** for the session, as the game keeps its own illustrations (it loads all of them at
+startup); an image the game already has is never loaded again. Measured (0.98a, 3440 × 1440): an
+8 MB texture takes 33–44 ms to load, the first time it shows. Unloading was built and parked
+(`docs/parked/unloading`); the keys `unload` and `keepLoaded` are reported and ignored. The game
+stores a texture rounded up to powers of two (1376 × 768 takes 2048 × 1024, 8 MB): sizes at or just
+under a power of two waste nothing. Picture sizes: no larger than 2 × vanilla's 480 × 300 (960 ×
+600), exceptions for special cases; `docs/mockups/illustration-sizes.html` shows a size in the
+dialog with its texture, waste and sharpness. In dev mode starsector.log reports, when a visual is
+shown, each image: already loaded (by the game or by SagaLib), or how many ms loading took.
+
+**`animation.type`** (visuals and layers): `none`; `frames` (each of `images` in turn, `fps`);
+`sheet` (one image cut into `columns` × `rows` cells read left to right from the top, `frames` = how
+many are used, default all); `pan` (a slow pan and zoom of a still, back and forth: `seconds` one
+way, `zoom` ≥ 1 at the far end, `x`/`y` −1..1 the direction); `slideshow` (each image `hold`
+seconds, cross-faded over `fade`); `pulse` (brightness dips by `depth` every `seconds`). **`loop`**:
+`loop` (default), `once` (stops on the last frame / image), `pingpong` (frames and sheets play back
+and forth). The clock starts when the visual appears.
+
+**Dynamic visuals** (1.5.0, prototype: findings in `docs/PRESENTATION.md` "Dynamic visuals"): a
+visual shows what memory holds and follows it while shown (SagaLib looks five times a second; a
+change shows within 0.2 s, also while the dialog waits for a choice).
+- **Memory in a text or an image reference**: `{$key}` or `{$key:format}`, the key as rules.csv
+  writes it (`$global.x`, `$player.x`, a local `$x`; in a dialog its memory map, else sector and
+  player memory); unset = empty. Formats: `number` (12,000), `credits` (12,000¢), `int`, `percent`
+  (0.25 → 25%), `upper`, `lower`. An image reference from memory that comes out empty (`set:deck/`,
+  `person:`) shows nothing: an undealt card.
+- **Image sets**, at the file's top: `"imageSets": [{"id": "deck", "images": {"h_9": "<image
+  reference>", ..., "back": "..."}}]`; a layer shows one by `set:<id>/<key>`, usually
+  `set:deck/{$global.card1}`. Entries may be views, so a whole deck is one texture.
+- **Text layers**: `"type": "text"`, `text` (memory tokens, then the game's own: `$playerName`),
+  `font` (a key: `insignia`, `orbitron`, `victor`, `arial`, `uni`, `ursula`, `futura`, each in the
+  sizes the game has, the nearest scaled to `size`; or a `.fnt` path), `size` (default 21), `bold`,
+  `color`, `align` (`left`, `center`, `right`; the anchor follows it unless given), `width` (wraps
+  at that width), `shadow` and `outline` (`true` or a colour), `renderer` (`game`: the game's own
+  labels, no other mod; `lazylib`: LazyLib's fonts at any size, where LazyLib is enabled, else the
+  game's). Placed, scaled, faded and moved with parallax like an image layer; clipped to the box.
+  No blur.
+- **Layers**: `border` (image layers: a band inside the layer's edge, in the visual's pixels;
+  `borderColor` RGBA, default the player's UI colour; it turns and flips with the layer);
+  `rotation` (degrees, counter-clockwise, around its centre; the edges are smoothed); `flip` (`x`, `y`, `xy`;
+  also on the background: a mirror of the same texture, no memory); `show`: conditions that must
+  all hold (`$key`, `!$key`, `$key <op> value` with `== != < > <= >=`, the value a literal or another
+  `$key`; no "or": a plugin or rule sets a flag); `change`: how the layer changes when its memory does,
+  `{"type": "fade" | "flip" | "slide" | "none", "seconds": 0.4, "from": [x, y]}` (flip squeezes the
+  old look away and opens the new one, a card turning over; slide brings the new one in from `from`,
+  fractions of the box from its place).
+- The background's images don't follow memory: put a memory-driven picture in a layer.
+
+**Nested visuals** (1.5.0): a layer `"type": "visual", "visual": "<id>"` shows another visual
+inside this one: its picture, frame, layers and animations, in the layer's rectangle (`width` or
+`height` alone keeps the visual's own ratio; neither: its own size; `scale`, `anchor`, `x`, `y`,
+`opacity`, `parallax`, `rotation`, `show`, `change` and `border` work as on any layer and act on the
+whole visual, so a `change` of `flip` turns a whole card over).
+- **`args`**: `{"name": value, ...}`, read inside the visual as `$arg.<name>` (in texts and image
+  references `{$arg.name}`, in `show` conditions `$arg.name`). A value is a memory key
+  (`"$global.ctl_n1_chips"`: read through, so it follows memory), a text with `{$key}` tokens
+  (filled from the outer visual's memory) or a literal (`4`, `true`, `"Mara"`). An arg can pass
+  on an arg of the visual around it (`"$arg.chips"`). So one visual serves many places: the two
+  seats of a card table are one `seat` visual shown twice with different args.
+- **Format `free`**: any `width` × `height` (both needed; 300 is used for what is missing), for
+  visuals that only go inside others, on cards and in menus. `SF_Visual` and `SF_Show visual`
+  refuse one (the dialog has no slot for its shape; one line in the log).
+- **Limits**: visuals nest at most 2 deep (a visual, one inside it, one inside that); a visual
+  can't end up inside itself; both are load errors and the layer draws nothing. A nested visual
+  moves with the layer (its own layers don't follow the mouse); its depth of field isn't used.
+  Inside a nested visual that is rotated or turning over, its own layers are clipped only by the
+  outer visual's box (a square clip can't turn with it).
+- `SF_Layer` can only show, hide or reset a nested, text or gauge layer (they follow memory).
+
+**Bars and icons** (1.5.0, gauges): a layer `"type": "bar"` (one gauge) or `"type": "icons"` (a row
+of gauges sharing one value: 3.5 of 5 hearts are three full, one half and one empty).
+- `value`, `max`: a number, a memory key (`"$global.hp"`, `"$arg.hp"`) or a text with `{$key}`.
+  A bar fills `value / max`; an icon row has `max` icons (at most 20). Default max: bar 100, icons 5.
+  When the value changes the fill glides over the layer's change `seconds` (`"change": "none"`: at once).
+- `shape`: `rect`, `rounded` (`radius`, default a quarter of the short side), `pill`, `circle`,
+  `oval`, `diamond`, `hexagon`, `octagon`, `star`, `heart`. The shape is cut out (no image needed),
+  with a smoothed edge.
+- `direction`: which way the fill grows: `right` (from the left edge, default), `left`, `up`,
+  `down`; for icons also the order they fill in (`left`: the right-hand icons fill first).
+- The fill: `fillColor` (default the player's UI colour), `fillColor2` (a gradient along the fill
+  direction), `fillImage` (an image stretched over the gauge and revealed as it fills, not squeezed;
+  tinted by `fillColor` if given). The empty part: `emptyColor` and/or `emptyImage`; neither = see-
+  through. Icons from your own art: `shape` `rect` (default) with a `fillImage` and an `emptyImage`
+  (a half value shows half of each).
+- `border`, `borderColor`: a band inside the outline, following the shape. `width` × `height`: one
+  gauge (a bar: default 200 × 16; an icon: 24 × 24); icons: `gap` between them (default 4).
+- A whole visual can't fill a curved gauge (the game draws without a mask for curved shapes;
+  dev mode logs whether the screen has a stencil buffer).
+- `gradient`: how `fillColor2` is used: `along` (default: a gradient along the fill) or `value`
+  (one colour for the whole fill: `fillColor` when full, `fillColor2` when empty, mixed by the
+  fill; a health bar going from green to red).
+
+**Pivots, turning, growing, hands and faces** (1.5.0, Saga Forge #97 "the clock"; core/Pose). On image
+layers and on hands (`"type": "hand"`); text, nested and gauge layers warn and ignore them.
+- `origin`: `[x, y]`, a point of the layer as fractions of it from its top-left. That point sits at
+  the layer's `x`, `y` (instead of its `anchor`), and the layer turns, grows and lies on its face around
+  it: a hand's round end at the dial's centre (`[0.5, 0.05]`), a sign's hinge. Without one the layer
+  turns around its middle, as before.
+- `turn`: degrees counter-clockwise added to `rotation`; `grow`: a scale multiplied in (after `scale`).
+  Each a number, a memory key or a `{$key}` text. A change glides over `ease` seconds (default 0.4;
+  0 at once).
+- `turnWay`: which way a turn glides: `short` (default: the short way round), `clockwise`, `counter`
+  (counter-clockwise), or `exact` (to the angle as read, whole turns included: a minute hand that
+  reads hours spins once round for an hour).
+- **Hands**: `"type": "hand"` is an image layer turned by `value` / `max` (as gauges: a number, a
+  key or a `{$key}` text; default max 12) of a `sweep` (degrees, default 360) from `start` (default 0),
+  both in dial degrees: clockwise from 12 o'clock. A sweep of 360 or more goes round (13 on a 12 clock
+  is 1); less stops at its ends (a gauge's needle: `start` -120, `sweep` 240). `points`: where the
+  picture points as drawn (0 up, 90 right, 180 down). `rotation` and `turn` add to it.
+- `plane`: `{"up": [x, y], "right": [x, y]}`, the face the layer lies on when the picture shows it at
+  an angle (a clock face turned away): from the origin to the face's 12 and its 3 o'clock, in the
+  visual's own pixels (y down). The layer is drawn flat, then laid on the face, so it follows the face's
+  ellipse as it turns and is thinner where the face is foreshortened. Its size is as seen pointing at
+  12: a hand as long as the way to the 12 mark reaches the 3 mark at 3. Two vectors along one line (or
+  a zero one) are an error and the layer is drawn flat.
+- These are drawing settings: no extra memory. A grown layer is drawn larger from the same pixels.
+- `SF_Visual` keeps a visual already on screen (task #98), so a node that shows the clock again (a
+  loop back to itself) lets the hand glide to its new value; `SF_Visual <id> restart` starts it over.
+
+```json
+{"id": "hour", "type": "hand", "image": "graphics/clock/hand.png", "value": "$global.clock_hours",
+ "max": 12, "points": 180, "origin": [0.509, 0.053], "x": 0.48, "y": 0.4358, "width": 26, "height": 44,
+ "plane": {"up": [1.6, -73.2], "right": [54.4, 14.8]}, "ease": 0.8, "turnWay": "exact"}
+```
+
+**Reactions** (1.5.0): `"react": {...}` or a list of them on any layer: a one-off effect when a
+memory value changes. The plugin raises a counter on each hit (`$global.x_hits`), and the layer shakes.
+- `to`: a memory key or a `{$key}` text; the effect plays each time its value changes. `first`:
+  also when the visual appears (default for `enter`). A reaction needs one or the other.
+- `type`: `shake` (side to side, `amount` pixels, default 6), `flash` (the picture brightens:
+  drawn again on top, added), `bump` (out to `from` and back: a lunge; `from` [x, y], fractions of
+  the box, default [0.05, 0]), `pop` (the layer shows only while it plays: it rises `amount` pixels,
+  default 30, and fades out; damage numbers), `enter` (slides in from `from`, default [0.5, 0], and
+  fades in). `seconds`: shake 0.4, flash and bump 0.35, pop 0.9, enter 0.6.
+- `delay`: seconds before it plays (a number, a memory key, or an arg: `"$arg.delay"`). With
+  delays one side's reaction plays after the other's though the plugin wrote both at once.
+- **`change.delay`** does the same for a layer's change (show/hide, a new image or text, a gauge's
+  glide): `"change": {"type": "fade", "seconds": 0.8, "delay": 0.6}`. `"change": "none"` is short
+  for `{"type": "none"}`.
+- A layer's `width` / `height` may be as small as 1 (a thin bar, a small pip); a visual's own
+  size stays at least 16.
+
+**Card sets**: `style` `cards` (default: picture, title and line of text, side by side in
+`width` × `height`) or `icons` (an icon bar: `size`-pixel pictures in a row, the hovered one's title
+and text on a line under it; height `size` + 26). `radius`: the pictures' corners (cards 10, icons
+6). A card's `image` is an image reference or a visual's id (it keeps its frame, layers and
+animation). Titles and texts take `$tokens`.
+
+**Card dialogs and games** (one-off dialogs; Saga Forge warns whoever sets one up). On a set:
+`replace` (`true`: the cards' options leave the option list, the cards stand in for them and the
+list keeps the rest, such as Fold, Back, Leave and other mods' options; no number keys or
+read-aloud for those choices; always keep a Back or Leave option), `cardWidth` (fixed-width cards,
+centred as a row; 0 = the width shared out), `textHeight` (room under each picture for the title
+and line, default 64), `deal` (seconds between cards as they are dealt in), `detailLine` (a line
+under the cards with the hovered card's `detail`, or why it is locked), `fit` (`cover`, `contain`,
+`stretch`; playing cards: `stretch`). **Card titles** (since Saga Forge #99) are laid out by SagaLib one
+label a line, wrapped with the font's own measure to the title box (`cardWidth - 8`) less `titlePad` (default
+4) on each side: `titleAlign` (`left`, `center` default, `right`: each line), `detailAlign` (`left`,
+`center` default, `right`: the detail line). The lines start at the top of the `textHeight` room, so a
+row's titles all start on one line; a title too long for the room runs down past the card (vertical
+placements were tried in game and dropped for that consistency). The game measures a letter as its xoffset
+plus its xadvance. The game's own paragraph label can only place its text as one block (every line starts
+at the block's left edge) and wraps a few px inside each side, which is why the titles aren't one paragraph. On a card: `detail`, `requires` (a memory key that must be
+set, or the card is shown locked; `locked` = why), `hover` (`{visual, layer, to}`: hovering swaps
+a layer of a visual shown in the dialog, as `SF_Layer`; `to` is `show` (default), `hide`, an image
+or a visual; leaving undoes it). **Face-down cards:** a set's `reveal` has `back` (the back's
+image), `deck` (`[{image, title, value}]`, shuffled when the cards are laid out), `memory` (default
+`$global.sagaforge_cards`), `showAll` (default true: the other face-down cards turn over after the
+pick), `hold` (seconds from the pick until its option fires, default 1.8), and `say` / `sayOthers`
+(lines added to the text, `%s` = the card or cards, highlighted; empty = none). A card with
+`faceDown: true` gets a card from the deck. Picking it turns it over. The outcome goes to
+`<memory>_value`, `<memory>_title` and `<memory>_result` (`win` if it beats every other face-down
+card, `tie`, `lose`), then the card's option fires. A face-up card in the set can carry a `value`
+(e.g. a trump). The cards are lifted on hover; the unpicked ones dim after the reveal.
+
+**Rule commands**
+
+- `SF_Visual <visual> [visual|text] [restart]`: shows the visual where its format goes (`strip`: in the text;
+  the others: the visual panel); `text` / `visual` choose. In the visual panel, the next
+  `ShowImageVisual`, `ShowPersonVisual`, `ShowDefaultVisual` etc. replaces it, as with any vanilla
+  visual. A `banner` also runs `SF_Layout banner <height>`; `SF_Layout default` undoes it.
+  **A visual already on screen is kept** (1.5.0, Saga Forge task #98): when the visual panel shows
+  this visual now (it is the newest one placed there and was drawn in the last 0.15 s), it isn't
+  built again: its clock, layer swaps, focus and hands go on (a hand glides to its new value), its
+  `clearText` doesn't run (it doesn't appear again), and its layout (banner, `bannerText`,
+  `widenText`) is set again, so an `SF_Layout default` before it can't leave the text misplaced.
+  `restart` builds it afresh (its entrance and `first` reactions play again). A hidden visual panel
+  (`SF_Layout wide`) counts as not on screen. In the text a visual is always a new one.
+  `SF_Show visual <visual>` = the inline form.
+- `SF_Visual save` (1.5.0, Saga Forge Test 101): saves the picture now, unless SagaLib saved one
+  already (until `restore`). Write it before a conversation first shows a picture of its own
+  (`ShowImageVisual` …) when it will show SagaLib visuals or cards later, so `restore` brings back
+  the place's picture, not the conversation's. Saga Forge's export does this.
+- `SF_Visual restore` (1.5.0, Saga Forge task #99): puts back the picture the dialog had before
+  SagaLib's first visual or cards in its visual panel. That first time, SagaLib saves the picture
+  there (`VisualPanelAPI.saveCurrentVisual`, as vanilla's bar events do with `SaveCurrentVisual`);
+  `restore` runs `restoreSavedVisual` and forgets it, so a later visual saves again. If SagaLib
+  showed nothing there, the panel is left as it is. It shares vanilla's one saved slot: a
+  `SaveCurrentVisual` of your own after SagaLib's first visual replaces what is restored. Saga
+  Forge writes it on the way out (before `SF_BackToMenu`, `BarCMD returnFromEvent` and the like)
+  after a visual or cards in the panel; found in game, a card table's banner stayed over the
+  station's menu. `restore` is not a visual's id.
+  A banner's **`bannerText`** places the text under it: `column` (default, the text's own column),
+  `wide` (across the banner's whole width: the text 490 wider, its left edge kept) or `right` (on
+  the picture column's side). The banner itself stays where it is either way. The text keeps the
+  width it had when it was added, and the game adds a rule's text before the script runs. So with
+  `wide` or `right`, write the rule's text as `AddText "…"` lines after `SF_Visual`, and clear the
+  text when going back to a narrower layout, or the wide paragraphs above are cut off. In `right`
+  the option list moves right with the text. A visual's
+  **`clearText`** clears the text before the visual is shown: `true` / `"keep"` keeps the rule's
+  own text (as `SF_ClearText`), `"all"` clears everything.
+- `SF_ClearText [all]`: clears the dialog's text but keeps the rule's own text. The game adds a
+  rule's text before it runs the rule's script, so vanilla's `ClearText` there also wipes the
+  rule's text; `SF_ClearText` reads the text back, clears it and puts the last paragraph back (in
+  plain colours: highlights are lost). Use it in a rule that has text (in one without, it keeps
+  whatever paragraph came last); `all` = vanilla's `ClearText`. Put it first in the script, since
+  anything the script adds before it is cleared too. If the text can't be read back (a future game
+  version), it clears everything and logs one line. **Use it instead of vanilla `ClearText` when a
+  layout is in force** (`SF_Layout`, a banner): the game's clear resets the text panel to its
+  original size, so after vanilla's `ClearText` the text can sit out of view and later text runs
+  over the options; `SF_ClearText` puts the current layout back after clearing.
+- `SF_Layer <visual> <layer> <image|visual|hide|show|reset> [<seconds>]`: swaps one layer of the
+  visual as it is shown in this dialog now (every copy of it), cross-faded (default 0.3 s): to an
+  image reference, to another visual's images and animation, hidden, shown, or back to its
+  definition. Showing the visual again starts from its definition.
+- `SF_Focus <visual> <layer|background|depth|mouse|off> [<seconds>]` (experimental): in a visual
+  with `depthOfField`, the focus glides (eased) to a layer, the background or a depth over the
+  seconds given (default 1); `mouse` hands it to the mouse (the `follow` points); `off` fades the
+  depth of field out, and a focus brings it back. Several in one
+  script run in turn: `SF_Focus scene background 0` then `SF_Focus scene officer 3` jumps to the
+  background and pulls slowly to the officer. Works on the visual as shown now, like `SF_Layer`.
+- `SF_Cards <set> [visual|text|column|stage]`: `stage` = a card stage on an opaque backdrop that covers the text (not hidden: hiding the text panel makes the game re-centre the picture column), the
+  cards across a banner's whole width under it (needs a banner shown first; the next
+  `SF_Layout default` shows the text again, with any lines added meanwhile). The dialog's options as clickable cards (default: the visual
+  panel) or an icon bar (default: in the text, just above the options); `column` = under a banner,
+  in the side the text leaves empty (the picture column's, or the text's own with `bannerText`
+  `right`; with no banner showing, the visual panel; with `wide` there is no empty side and the
+  visual panel is used, which replaces the banner). Put it after the rule's options. **The options stay in the
+  option list** (keys, other mods and text-to-speech keep working); a card only appears for an
+  option the dialog has (checked on the first frame, after every rule of the step added its
+  options, and again each frame: when the options change, cards without an option disappear). A
+  click calls the dialog plugin's `optionSelected` (vanilla's own path for a click on an option):
+  `$option` is set and `DialogOptionSelected` fires; the line printed for the pick is the card's
+  title. Limits: don't make cards for options with a story-point confirmation (a card would skip
+  the confirmation; the game's `optionHasConfirmDelegate` answers true for every option, so SagaLib
+  can't tell them apart), nor for options that can be disabled (`SetEnabled false`: a card can't
+  see it).
+- `SF_OptionPicture <option> <image|visual> [<width> [<height>]]`: a picture in the option's
+  tooltip (vanilla `addOptionTooltipAppender`), after the tooltip text if `SetTooltip` gave one.
+  Width default: the image's own, at most 300; the height keeps the aspect. Put it in the rule that
+  adds the option (a rule's script runs after its options are added, as `SetTooltip` relies on).
+- `SF_Pages [<per page>] <text> <id> ... [always <text> <id> ...] [escape <id>]`: vanilla's
+  `PaginatedOptions` with the number of options a page (vanilla: 5), options on every page (after
+  `always`) and the option Escape picks. Like vanilla's, it replaces the step's options (list them
+  all in the command) and holds the dialog's plugin while paging; a pick fires
+  `DialogOptionSelected` as usual. Plain `PaginatedOptions "text" id ...` works from rules too.
+
+**Rules only** (no SagaLib code): option colours are vanilla `SetOptionColor <option> <colour>`
+(`gray`, `bad`, `good`, `highlight`, a settings colour id or `r,g,b,a`); a "More…" drawer is an
+option whose rule shows the extra options plus a "Back" option whose rule shows the first set again.
+
+### Layouts (`SF_Layout`)
+
+```
+SF_Layout default                    the game's layout, font and panels again
+SF_Layout wide|focus|tall|cinema     presets
+SF_Layout banner [<height>]          room above the text for a banner (format banner does this)
+SF_Layout text <w> <h> [<x> <y>]     text panel size and offset
+SF_Layout novisual|visual|notext|showtext
+SF_Layout font insignia|orbitron|victor|small|large
+SF_Layout static                     the comm-link static flicker (vanilla's flickerStatic(0.1, 0.1))
+```
+
+Sizes are absolute (`600`), relative to the dialog's own default (`more300`, `less50` or `-50`,
+`x1.5`), `same` (unchanged) or `base` (the default's), e.g. `SF_Layout text more300 same`. In
+game a wider text panel grows to the left; `text` without an x keeps the panel centred where the
+default one was (the x offset moves by half the extra width), and without a y uses the default's.
+**Words, not signs**: the
+game's `Misc.tokenize` makes every unquoted `=`, `<`, `>`, `!` and `+` an operator, and a command
+line with an operator stops the game while the rules load ("Multiple operators" or "Operators …
+not allowed in command invocations"); a `-` right before a digit is a negative number and is fine.
+Quoted, `"+300"` and `"="` are read too. The default is read before the first change of each dialog (and logged), so presets
+work at any resolution and UI scale. A preset is a whole layout (every part from the default, so
+presets can follow each other): `wide` = width and x offset +490 (the text keeps its left edge and
+runs into the picture's room), no picture; `focus` = width ×1.1, x +250, no picture; `tall` =
+height up to +150, all of it upward (y offset + half of it), so the options stay where the game puts
+them; it grows by the room above the dialog less 20, at most 150: 150 from 900 high, 100 at 800, 84 at
+768 (the room above is (screen height - 560) / 2, logged in game), picture shown; `cinema` = height ×0.6, picture shown; `banner h` = height −(h + 10) and y offset
+−(h + 10) / 2 (the text is centred vertically, so its top moves down h + 10 and the options stay).
+After every change the text scrolls to its end at the new size. A layout lasts until `SF_Layout default` or the end of the dialog; a mod should set
+`default` before handing the dialog back to other content (Saga Forge does that when leaving a node
+with a layout). `font` changes the font of the text that follows only.
+The picture panel is shown again (`showVisualPanel`) only if SagaLib hid it (`novisual`, `wide`, a
+`text` layout without it): the game's `showVisualPanel` also resizes the picture on screen to a fixed
+panel size (javap 0.98a-RC8), which turned a 480 × 300 illustration nearly 4:3 (Test 101). A picture
+hidden by another mod's code isn't shown again by `default`.
+
+### Menus (`data/sagaforge/menus/<id>.json`, content.csv type `menu`, `SF_Menu <id> [trigger]`)
+
+A full-screen panel over the dialog. When it closes (Close button or Escape), the dialog's local
+memory gets `$sagaforge_menu` (the id) and `$sagaforge_menu_taken` (offers taken this visit), both
+for the step only, and the trigger fires (FireBest): `SF_Menu`'s second argument if given, else the
+menu's `closeTrigger` (default `<id>_closed`). Its rule writes what follows. Without such a rule the
+dialog keeps the options it had. The second argument (task #100) lets one menu opened from several
+places go on from each: Saga Forge's "Open menu" node writes `SF_Menu <menu> <quest>_<node>_closed`.
+
+```json
+{"format": 1, "id": "hel_exchange", "type": "exchange", "title": "Sunleaf Exchange",
+ "image": "hel_slides", "text": "Tokens only.", "width": 1000, "height": 650,
+ "currency": {"kind": "variable", "id": "$global.hel_tokens", "name": "Purr Tokens"},
+ "offers": [
+   {"id": "redeem", "name": "Hand in sunleaf", "cost": ["hel_sunleaf:3"], "gain": 1},
+   {"id": "hound", "name": "A Hound", "price": 4, "ships": ["hound_Standard"], "stock": 1},
+   {"id": "supplies", "name": "Supplies", "price": 2, "give": ["supplies:20"], "stock": 3, "image": "illustrations:cargo_loading"}
+ ]}
+```
+
+- **`type`**: `exchange` (offers) or `document` (`pages`: `[{"title", "image", "text"}]`; blank
+  lines split paragraphs; Previous / Next and the arrow keys).
+- **Pages that give and act** (task #100): a page may have an `id` (default: its position, 1, 2, …;
+  it names the page's memory: `$global.sagaforge_menu_<menu>_<page>_read` and `…_gift`), a **`gift`**
+  and **`read`** steps, each once per playthrough:
+  - `gift`: `blueprints` (`"ship:<hull>"`, `"weapon:<weapon>"`, `"fighter:<wing>"`: vanilla's blueprint
+    items, as found in salvage), `items` (`"item:qty"`), `ships` (variants), `credits`; `how`: `button`
+    (default: the page shows "On this page: …" and a button, `button` / `taken` its words before and
+    after) or `read` (given the first time the page is shown; then "Recovered: …"). Vanilla's "Gained"
+    lines go to the dialog under the menu; a gift counts in `$sagaforge_menu_taken`.
+  - `read`: ops run the first time the page is shown, the same quiet ops as world events (`set`,
+    `unset`, `credits`, `item`, `rep`, `spawn`, `despawn`, `placeEntity`, `removeEntity`, `startQuest`,
+    `storyPoints`, `xp`, `progress`, `plugin`), their lines in the dialog under the menu. A log's
+    treasure coordinates: start the treasure quest, place the site, or set a flag for later.
+- **`currency.kind`**: `credits` (default), `item` (`id` = a commodity or special item), `variable`
+  (`id` = a `$global` number; set it in rules, e.g. `$global.hel_tokens = 5`).
+- **Offers**: `price` (currency), `cost` (items, `"item:qty"`), `give` (items), `blueprints` (`"ship:<hull>"`,
+  `"weapon:<weapon>"`, `"fighter:<wing>"`: vanilla's blueprint items, as on a page's `gift`), `ships` (variants),
+  `gain` (currency given: a "redeem" offer), `stock` (times it can be taken per playthrough, 0 = no
+  limit; counted in `$global.sagaforge_menu_<menu>_<offer>_taken`). The button shows why an offer
+  can't be taken (Sold out, Not enough …, Missing items). Taking one goes through vanilla's cargo and
+  credits; the dialog's text under the menu gets vanilla's "Gained" / "Lost" lines.
+- `image` (menu or page) is an image reference or a visual (a visual keeps its frame, layers and
+  animation). Texts take `$tokens`.
+- **`labels`** (task #100): the menu's own words, by key, over SagaLib's (English) defaults:
+  `close` "Close", `previous` "Previous", `next` "Next", `page` "Page {page} of {pages}", `balance`
+  "You have {amount} {currency}", `free` "Free", `costs` "Costs {cost}", `gives` "for {gain}", `left`
+  "({left} left)", `take` "Take", `takeOffer` "Take this offer", `soldOut` "Sold out", `notEnough`
+  "Not enough {currency}", `missingItems` "Missing items", `holds` "On this page: {gift}", `extract`
+  "Extract", `extracted` "Extracted", `recovered` "Recovered: {gift}". Words in braces are filled in (`{amount}`
+  is highlighted). An unknown key is a warning; an empty value keeps the default.
+- **Translations**: a menu is content like any other (see "Translations"): its texts are keyed by the
+  menu's id and their path, offers by their `id`, pages by position (`hel_exchange/offers[hound].name`,
+  `hel_log/pages[0].text`, `hel_exchange/labels.soldOut`), and so are a card set's in the visuals file
+  (`<mod>_visuals/cards[<set>].cards[0].title`, `…reveal.deck[3].title`). Saga Forge writes every label
+  of the menu's type when the mod is translatable, so a translator gets them all.
 
 ## Logging
 

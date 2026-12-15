@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SagaLib 1.5: illustration formats (design sheet)</title>
+<style>
+  :root {
+    --ui: #4fb3c8; --ui-dark: #1d4d58; --text: #c8d2d4; --hi: #f2c14e; --opt: #9fd8e8;
+    --bg: #05080a; --panel: #0b1216; --ok: #4caf6a; --check: #d9a441; --risky: #c8604a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 32px 40px; background: #111518; color: var(--text);
+         font: 14px/1.45 "Segoe UI", Arial, sans-serif; width: 1480px; }
+  h1 { font: 600 26px "Segoe UI", sans-serif; color: #e8f2f4; margin: 0 0 4px; letter-spacing: .5px; }
+  .sub { color: #8fa3a8; margin: 0 0 20px; max-width: 1300px; }
+  .legend { display: flex; gap: 18px; margin: 0 0 22px; font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #071012; }
+  .ok { background: var(--ok); } .check { background: var(--check); } .risky { background: var(--risky); color: #fff; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 30px; }
+  .card { background: #0d1215; border: 1px solid #22313a; border-radius: 8px; padding: 16px; }
+  .card h2 { margin: 0 0 2px; font: 600 18px "Segoe UI", sans-serif; color: #e8f2f4; display: flex; align-items: center; gap: 10px; }
+  .card h2 .letter { color: var(--hi); font-family: Consolas, monospace; }
+  .meta { color: #8fa3a8; font-size: 13px; margin-bottom: 10px; }
+  .meta b { color: var(--hi); font-weight: 600; }
+  .notes { display: grid; grid-template-columns: 72px 1fr; gap: 3px 10px; font-size: 13px; margin-top: 10px; }
+  .notes dt { color: #6f8a91; } .notes dd { margin: 0; }
+
+  /* a Starsector-like dialog at half scale: 600 x 380 stands for about 1200 x 760 */
+  .dlg { position: relative; width: 600px; height: 380px; background: var(--bg); border: 1px solid var(--ui);
+         box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #0d2228; overflow: hidden; margin: 0 auto; }
+  .box { position: absolute; border: 1px solid var(--ui-dark); background: var(--panel); }
+  .txt { position: absolute; padding: 8px 10px; font-size: 10.5px; line-height: 1.45; color: var(--text); overflow: hidden; }
+  .txt p { margin: 0 0 6px; } .txt .h { color: var(--hi); }
+  .opts { position: absolute; padding: 4px 10px; font-size: 10.5px; }
+  .opts div { color: var(--opt); padding: 2px 0; } .opts div::before { content: attr(data-n) ". "; color: #6f8a91; }
+  .pic { position: absolute; overflow: hidden; border: 1px solid var(--ui); }
+  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pic .dim { position: absolute; left: 4px; bottom: 3px; font: 600 10px Consolas, monospace; color: #fff;
+              background: rgba(0,0,0,.6); padding: 1px 5px; border-radius: 3px; }
+  .person { position: absolute; display: flex; gap: 8px; font-size: 10px; color: var(--text); }
+  .person .face { width: 44px; height: 44px; border: 1px solid var(--ui-dark); overflow: hidden; }
+  .person .face img { width: 100%; height: 100%; object-fit: cover; }
+  .person .nm { color: var(--hi); font-weight: 600; }
+  .ghost { position: absolute; border: 1px dashed #36515a; color: #4d6a72; font-size: 10px; display: flex;
+           align-items: center; justify-content: center; text-align: center; }
+  .back img { filter: brightness(.38) saturate(.9); }
+  .frames { display: flex; gap: 22px; margin-top: 12px; }
+  .frames figure { margin: 0; text-align: center; font-size: 12px; color: #8fa3a8; }
+  .frames .f { width: 150px; height: 94px; overflow: hidden; margin-bottom: 5px; }
+  .frames .f img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .section { margin: 34px 0 10px; font: 600 19px "Segoe UI", sans-serif; color: #e8f2f4; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #22313a; vertical-align: top; }
+  th { color: #8fa3a8; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Illustration formats: aspect ratios in the dialog</h1>
+<p class="sub">Design sheet for SagaLib 1.5 (task #94). Each mock is a Starsector interaction dialog at half scale:
+text top left, options below it, picture top right, person info under the picture. Sizes are in game UI pixels
+(vanilla's illustration is 480 × 300, 16:10). The dialog's real size is not known yet: the in-game check logs
+it, and the mocks get corrected then. Art: Heliopolis (ours).</p>
+<div class="legend">
+  <span><span class="badge ok">Works</span> vanilla API, already built or a size change</span>
+  <span><span class="badge check">Needs check</span> API allows it; does the game honour the size or position?</span>
+  <span><span class="badge risky">Experiment</span> unknown whether the API can do it at all</span>
+</div>
+
+<div class="grid">
+
+<!-- A: vanilla -->
+<div class="card">
+  <h2><span class="letter">A</span> Standard 16:10 <span class="badge ok">Works</span></h2>
+  <div class="meta"><b>480 × 300</b> · vanilla's own size (ShowImageVisual)</div>
+  <div class="dlg">
+    <div class="txt" style="left:0;top:0;width:340px;height:240px">
+      <p>The probe's hatch slides open on a cloud of frost. Inside, rows of pods glow a faint amber.</p>
+      <p>"Heat signatures," says a voice on comms. "<span class="h">Small ones.</span>"</p></div>
+    <div class="opts" style="left:0;top:262px;width:340px"><div data-n="1">Open the nearest pod</div><div data-n="2">Scan the rest first</div><div data-n="3">Leave</div></div>
+    <div class="pic" style="left:350px;top:10px;width:240px;height:150px"><img src="../../../Heliopolis/graphics/illustrations/hel_probe_cryo.png"><span class="dim">480×300</span></div>
+    <div class="person" style="left:350px;top:172px"><div class="face"><img src="../../../Heliopolis/graphics/portraits/hel_jake.png"></div><div><div class="nm">Speaker</div>Their post</div></div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Scenes and places: the default.</dd><dt>How</dt><dd>Vanilla, unchanged.</dd></dl>
+</div>
+
+<!-- B: square -->
+<div class="card">
+  <h2><span class="letter">B</span> Square 1:1 <span class="badge ok">Works</span></h2>
+  <div class="meta"><b>400 × 400</b> · fits the picture column's width</div>
+  <div class="dlg">
+    <div class="txt" style="left:0;top:0;width:340px;height:240px">
+      <p>Through the window, the old memory plays again: a red-lit room, a figure at the glass.</p>
+      <p>The recording ends on one word: <span class="h">"Home."</span></p></div>
+    <div class="opts" style="left:0;top:262px;width:340px"><div data-n="1">Play it again</div><div data-n="2">Close the archive</div></div>
+    <div class="pic" style="left:370px;top:10px;width:200px;height:200px"><img src="../../../Heliopolis/graphics/illustrations/hel_tyger_memory.png"><span class="dim">400×400</span></div>
+    <div class="person" style="left:350px;top:222px"><div class="face"><img src="../../../Heliopolis/graphics/portraits/hel_mousey.png"></div><div><div class="nm">Speaker</div>Their post</div></div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Objects, items, close-ups, emblems, a face in a big frame.</dd>
+    <dt>How</dt><dd>showImagePortion with a 400 × 400 display size, or SagaLib's picture panel. The person info moves down 100.</dd></dl>
+</div>
+
+<!-- C: portrait -->
+<div class="card">
+  <h2><span class="letter">C</span> Portrait 2:3 <span class="badge check">Needs check</span></h2>
+  <div class="meta"><b>320 × 480</b> · taller than vanilla's picture area</div>
+  <div class="dlg">
+    <div class="txt" style="left:0;top:0;width:340px;height:240px">
+      <p>A figure stands in the hangar light, waiting.</p>
+      <p>"You're the captain? <span class="h">Smaller than I pictured.</span>"</p></div>
+    <div class="opts" style="left:0;top:262px;width:340px"><div data-n="1">"Funny. So are you."</div><div data-n="2">Ask who sent them</div></div>
+    <div class="pic" style="left:390px;top:10px;width:160px;height:240px"><img src="../../../Heliopolis/graphics/illustrations/hel_felicette_dock.png" style="object-position:50% 30%"><span class="dim">320×480</span></div>
+    <div class="person" style="left:350px;top:262px"><div class="face"><img src="../../../Heliopolis/graphics/portraits/hel_pool_abyssinian_alpha.png"></div><div><div class="nm">Speaker</div>Their post</div></div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Full-figure characters, tall ships, towers, doors.</dd>
+    <dt>How</dt><dd>A taller picture panel (showCustomPanel 320 × 480). Check: does the game let the picture panel grow downwards and push or cover the person info?</dd></dl>
+</div>
+
+<!-- D: letterbox -->
+<div class="card">
+  <h2><span class="letter">D</span> Letterbox 21:9 <span class="badge ok">Works</span></h2>
+  <div class="meta"><b>480 × 206</b> · same width as vanilla, shorter</div>
+  <div class="dlg">
+    <div class="txt" style="left:0;top:0;width:340px;height:240px">
+      <p>The fleet comes about in a long line, drive plumes bright against the gas giant's rings.</p>
+      <p>Comms crackle: <span class="h">"Hold position. You are surrounded."</span></p></div>
+    <div class="opts" style="left:0;top:262px;width:340px"><div data-n="1">Open a channel</div><div data-n="2">Power the drives</div></div>
+    <div class="pic" style="left:350px;top:10px;width:240px;height:103px"><img src="../../../Heliopolis/graphics/illustrations/hel_surrounded.png"><span class="dim">480×206</span></div>
+    <div class="person" style="left:350px;top:125px"><div class="face"><img src="../../../Heliopolis/graphics/portraits/hel_jake.png"></div><div><div class="nm">Speaker</div>Their post</div></div>
+    <div class="ghost" style="left:350px;top:185px;width:240px;height:70px">room for a second line of info<br>(faction, fleet, map)</div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Wide vistas, fleets, establishing shots; leaves room under the picture.</dd>
+    <dt>How</dt><dd>A different display size for the same panel.</dd></dl>
+</div>
+
+<!-- E: banner -->
+<div class="card">
+  <h2><span class="letter">E</span> Banner across the top, 4:1 <span class="badge check">Needs check</span></h2>
+  <div class="meta"><b>~1180 × 300</b> · the full dialog width; text and options move down</div>
+  <div class="dlg">
+    <div class="pic" style="left:5px;top:5px;width:590px;height:150px"><img src="../../../Heliopolis/graphics/illustrations/hel_sunspot.png" style="object-position:50% 45%"><span class="dim">1180×300</span></div>
+    <div class="txt" style="left:0;top:160px;width:400px;height:130px">
+      <p>Under the dome, the cargo stands in towers, lashed down against the coming storm.</p>
+      <p>"<span class="h">Twelve minutes</span> before the storm hits."</p></div>
+    <div class="opts" style="left:0;top:300px;width:400px"><div data-n="1">Check the lashings</div><div data-n="2">Get everyone inside</div></div>
+    <div class="person" style="left:420px;top:170px"><div class="face"><img src="../../../Heliopolis/graphics/portraits/hel_jake.png"></div><div><div class="nm">Speaker</div>Their post</div></div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Big story moments, chapter openings, arrivals.</dd>
+    <dt>How</dt><dd>SF_Layout moves the text panel down (y offset, height) and the picture is drawn above it. Check: can a picture panel be wider than the picture column, or must it go inline at the top of a full-width text panel (then it scrolls away)?</dd></dl>
+</div>
+
+<!-- F: tall column -->
+<div class="card">
+  <h2><span class="letter">F</span> Full-height column, ~2:3 <span class="badge check">Needs check</span></h2>
+  <div class="meta"><b>480 × 740</b> · the whole right side; no person info</div>
+  <div class="dlg">
+    <div class="txt" style="left:0;top:0;width:340px;height:240px">
+      <p>The door rises three decks high, its seal lit from within. A lone figure waits at its foot.</p>
+      <p>Beside it, a plaque in old script.</p></div>
+    <div class="opts" style="left:0;top:262px;width:340px"><div data-n="1">Read the plaque</div><div data-n="2">Try the seal</div><div data-n="3">Step back</div></div>
+    <div class="pic" style="left:350px;top:5px;width:240px;height:370px"><img src="../../../Heliopolis/graphics/illustrations/hel_persea_door.png"><span class="dim">480×740</span></div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Statues, standees, a character shown whole while they talk.</dd>
+    <dt>How</dt><dd>As C, taller; the person info is hidden. Check as C.</dd></dl>
+</div>
+
+<!-- G: inline strip -->
+<div class="card">
+  <h2><span class="letter">G</span> Strip in the text, ~5:1 <span class="badge ok">Works</span></h2>
+  <div class="meta"><b>text width × ~130</b> · scrolls with the story; the vanilla picture stays</div>
+  <div class="dlg">
+    <div class="txt" style="left:0;top:0;width:340px;height:240px">
+      <p>Thirty days pass in the cold dark between stars.</p>
+      <div class="pic" style="position:relative;width:318px;height:62px;margin:4px 0 8px"><img src="../../../Heliopolis/graphics/illustrations/hel_thirty_days.png" style="object-position:50% 60%"><span class="dim">640×130</span></div>
+      <p>When you wake, the ship is <span class="h">humming a different note.</span></p></div>
+    <div class="opts" style="left:0;top:262px;width:340px"><div data-n="1">Go to the bridge</div></div>
+    <div class="pic" style="left:350px;top:10px;width:240px;height:150px"><img src="../../../Heliopolis/graphics/illustrations/hel_shuttle_inside.png"><span class="dim">480×300</span></div>
+    <div class="person" style="left:350px;top:172px"><div class="face"><img src="../../../Heliopolis/graphics/portraits/hel_mousey.png"></div><div><div class="nm">Speaker</div>Their post</div></div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Time passing, scene breaks, a second picture without losing the first.</dd>
+    <dt>How</dt><dd>Inline in the text panel (built: SF_Show visual), any aspect up to the text width.</dd></dl>
+</div>
+
+<!-- H: backdrop -->
+<div class="card">
+  <h2><span class="letter">H</span> Backdrop behind everything <span class="badge risky">Experiment</span></h2>
+  <div class="meta"><b>the whole dialog</b> · the picture darkened behind the text and options</div>
+  <div class="dlg">
+    <div class="pic back" style="left:0;top:0;width:600px;height:380px;border:0"><img src="../../../Heliopolis/graphics/illustrations/hel_vault_machine.png"></div>
+    <div class="txt" style="left:20px;top:20px;width:380px;height:230px;text-shadow:0 1px 2px #000">
+      <p>The vault machine wakes. Light runs along its ribs in slow waves, and the air tastes of ozone.</p>
+      <p>A voice, from everywhere: <span class="h">"State your purpose."</span></p></div>
+    <div class="opts" style="left:20px;top:270px;width:380px;text-shadow:0 1px 2px #000"><div data-n="1">"We come for the archive."</div><div data-n="2">Say nothing</div></div>
+  </div>
+  <dl class="notes"><dt>For</dt><dd>Atmosphere: vaults, dreams, the inside of a machine.</dd>
+    <dt>How</dt><dd>A picture panel the size of the dialog, drawn under the text. Unknown: whether a custom panel can sit behind the text and options; it may cover them.</dd></dl>
+</div>
+
+</div>
+
+<div class="section">Frames (optional styling on any format)</div>
+<p class="sub" style="margin-bottom:6px">What's left of the first prototype's "shapes": a frame on any of the formats above. The circle, hexagon and other cut-outs would be dropped or kept only for icons.</p>
+<div class="frames">
+  <figure><div class="f" style="border:1px solid var(--ui)"><img src="../../../Heliopolis/graphics/illustrations/hel_persea_door.png"></div>Plain (vanilla)</figure>
+  <figure><div class="f" style="border:2px solid var(--ui);border-radius:12px"><img src="../../../Heliopolis/graphics/illustrations/hel_persea_door.png"></div>Rounded corners</figure>
+  <figure><div class="f" style="-webkit-mask-image:radial-gradient(ellipse 75% 75% at 50% 50%,#000 60%,transparent 100%)"><img src="../../../Heliopolis/graphics/illustrations/hel_persea_door.png"></div>Soft edge (vignette)</figure>
+  <figure><div class="f" style="border:3px double #d8c070"><img src="../../../Heliopolis/graphics/illustrations/hel_persea_door.png"></div>Coloured border</figure>
+  <figure><div class="f" style="border:1px solid var(--ui)"><img src="../../../Heliopolis/graphics/illustrations/hel_persea_door.png" style="filter:sepia(.8) brightness(.85)"></div>Tint (memory, old log)</figure>
+</div>
+
+<div class="section">Summary</div>
+<table>
+  <tr><th></th><th>Format</th><th>Size (UI px)</th><th>Where</th><th>Status</th><th>Moves other things?</th></tr>
+  <tr><td>A</td><td>Standard 16:10</td><td>480 × 300</td><td>picture column</td><td><span class="badge ok">Works</span></td><td>no</td></tr>
+  <tr><td>B</td><td>Square 1:1</td><td>400 × 400</td><td>picture column</td><td><span class="badge ok">Works</span></td><td>person info down 100</td></tr>
+  <tr><td>C</td><td>Portrait 2:3</td><td>320 × 480</td><td>picture column</td><td><span class="badge check">Needs check</span></td><td>person info down 180</td></tr>
+  <tr><td>D</td><td>Letterbox 21:9</td><td>480 × 206</td><td>picture column</td><td><span class="badge ok">Works</span></td><td>frees ~100 under it</td></tr>
+  <tr><td>E</td><td>Banner 4:1</td><td>~1180 × 300</td><td>across the top</td><td><span class="badge check">Needs check</span></td><td>text and options down (SF_Layout)</td></tr>
+  <tr><td>F</td><td>Full-height column</td><td>480 × 740</td><td>right side</td><td><span class="badge check">Needs check</span></td><td>person info hidden</td></tr>
+  <tr><td>G</td><td>Strip in the text</td><td>text width × any</td><td>in the text</td><td><span class="badge ok">Works</span></td><td>no (scrolls with the text)</td></tr>
+  <tr><td>H</td><td>Backdrop</td><td>whole dialog</td><td>behind everything</td><td><span class="badge risky">Experiment</span></td><td>text must stay readable</td></tr>
+</table>
+</body>
+</html>

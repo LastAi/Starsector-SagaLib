@@ -6,6 +6,7 @@ import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.campaign.rules.RuleTokenReplacementGeneratorPlugin;
 import com.fs.starfarer.api.campaign.rules.RulesAPI;
 import lastai.sagalib.SagaLog;
+import lastai.sagalib.core.WholeNumbers;
 
 import java.lang.ref.WeakReference;
 import java.util.Collections;
@@ -95,6 +96,8 @@ public final class TextTokens implements RuleTokenReplacementGeneratorPlugin {
         String t = text == null ? "" : text;
         if (t.indexOf('$') >= 0 && memoryMap != null) {
             try {
+                // a counter in memory reads "2", not the float's "2.0" (core.WholeNumbers)
+                t = WholeNumbers.fill(t, new GameMemory(memoryMap));
                 t = Global.getSector().getRules().performTokenReplacement(ruleId, t, PhraseTokens.target(entity), memoryMap);
             } catch (Throwable th) {
                 SagaLog.errorOnce("text-tokens:" + ruleId, "filling the tokens inside the text of rule " + ruleId + " failed", th);

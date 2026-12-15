@@ -19,17 +19,21 @@ BUILD_DIR="${BUILD_DIR:-$DEFAULT_BUILD}"
 JAR_OUT="${JAR_OUT:-$MOD_DIR/jars/SagaLib.jar}"
 
 # Optional bridges: <src-optional folder>|<jar glob under STARSECTOR_MODS>[|more]
-# See src-optional/README.md. MagicLib (task #59): quests start and check its bounties.
+# See src-optional/README.md. Each glob picks the newest matching mod folder (sort -V on the folder
+# names, e.g. MagicLib-1.6.1 over MagicLib-1.5.6). "@/<path>" is a jar in the same mod folder as the
+# entry's first jar (never one from an older copy); a leading "?" makes a jar optional. MagicLib (task #59): quests start and check its bounties.
 # LunaLib (task #62): the player's values of the mods' settings, and menu changes at once.
 # MagicLib (task #65): quests unlock its achievements (same folder as the bounties).
+#   Task #88: works with MagicLib 1.5.6 and 1.5.8+ (core/BountyAccept); 1.6.x has no MagicLib-Kotlin.jar.
 # Nexerelin (task #65): the quest-skip plugin named in the mods' questSkip.json.
 # AoTD Vaults of Knowledge (task #77): quests grant research and ask whether one is researched.
 #   Compiled against Vok.jar alone (javac needs nothing of ToT or Ashlib for the calls it makes).
 BRIDGES=(
-  "magiclib|MagicLib*/jars/MagicLib.jar|MagicLib*/jars/MagicLib-Kotlin.jar|LazyLib*/jars/internal/Kotlin-Runtime.jar|LazyLib*/jars/LazyLib.jar"
+  "magiclib|MagicLib*/jars/MagicLib.jar|?@/jars/MagicLib-Kotlin.jar|LazyLib*/jars/internal/Kotlin-Runtime.jar|LazyLib*/jars/LazyLib.jar"
   "lunalib|LunaLib*/jars/LunaLib.jar|LazyLib*/jars/internal/Kotlin-Runtime.jar|LazyLib*/jars/LazyLib.jar"
   "nexerelin|Nexerelin*/jars/ExerelinCore.jar|LazyLib*/jars/internal/Kotlin-Runtime.jar|LazyLib*/jars/LazyLib.jar"
   "vok|*Vaults of Knowledge*/jars/Vok.jar"
+  "lazylib|LazyLib*/jars/LazyLib.jar|LazyLib*/jars/internal/Kotlin-Runtime.jar"
 )
 
 find_jar() { # newest match of a glob under STARSECTOR_MODS, or nothing
@@ -86,9 +90,22 @@ for entry in "${BRIDGES[@]+"${BRIDGES[@]}"}"; do
   name="${parts[0]}"
   cp_extra=""
   missing=""
+  first_dir=""
   for glob in "${parts[@]:1}"; do
-    jar="$(find_jar "$glob")"
-    if [ -z "$jar" ]; then missing="$glob"; break; fi
+    optional=""
+    case "$glob" in "?"*) optional=1; glob="${glob#?}" ;; esac
+    case "$glob" in
+      "@/"*) jar=""; [ -n "$first_dir" ] && [ -f "$first_dir/${glob#@/}" ] && jar="$first_dir/${glob#@/}" ;;
+      *) jar="$(find_jar "$glob")" ;;
+    esac
+    if [ -z "$jar" ]; then
+      [ -n "$optional" ] && continue
+      missing="$glob"; break
+    fi
+    if [ -z "$first_dir" ]; then
+      rel="${jar#"$STARSECTOR_MODS"/}"
+      first_dir="$STARSECTOR_MODS/${rel%%/*}"
+    fi
     case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) jar="$(cygpath -m "$jar")" ;; esac
     cp_extra="${cp_extra}${SEP}${jar}"
   done
@@ -101,7 +118,7 @@ for entry in "${BRIDGES[@]+"${BRIDGES[@]}"}"; do
   "$JAVAC" --release 8 -nowarn -Xlint:-options -encoding UTF-8 -implicit:none -sourcepath "$BUILD_DIR/no-sources" \
     -cp "$GAME_CP${SEP}$BUILD_DIR/classes$cp_extra" \
     -d "$BUILD_DIR/classes" @"$BUILD_DIR/bridge-$name.txt"
-  echo "   built $name"
+  echo "   built $name (against $(basename "$first_dir"))"
 done
 
 echo "== packaging $(basename "$JAR_OUT")"

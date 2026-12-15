@@ -1,0 +1,56 @@
+package lastai.sagalib.ui;
+
+import com.fs.starfarer.api.EveryFrameScript;
+import com.fs.starfarer.api.GameState;
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.CampaignUIAPI;
+import lastai.sagalib.SagaLog;
+import lastai.sagalib.game.Textures;
+
+/**
+ * Unloads the images visuals loaded once no dialog has been open for half a second (SagaLib 1.5,
+ * task #96): visuals are only drawn in dialogs, so nothing can draw them then. A transient script,
+ * added the first time a visual loads an image; it stays registered (doing nothing) for the session.
+ * See {@link Textures#unloadVisualImages} for which images count.
+ */
+public final class VisualMemory implements EveryFrameScript {
+    /** Seconds with no dialog open before unloading (a dialog that closes and opens another keeps its images). */
+    static final float GRACE = 0.5f;
+    private float closedFor;
+
+    private VisualMemory() {}
+
+    /** Called whenever a visual loads images: makes sure the script runs. */
+    static void used() {
+        try {
+            if (Global.getCurrentState() != GameState.CAMPAIGN || Global.getSector() == null) return;
+            if (!Global.getSector().hasTransientScript(VisualMemory.class)) Global.getSector().addTransientScript(new VisualMemory());
+        } catch (Throwable t) {
+            // no sector (title screen): nothing to schedule
+        }
+    }
+
+    @Override
+    public boolean isDone() { return false; }
+
+    @Override
+    public boolean runWhilePaused() { return true; }
+
+    @Override
+    public void advance(float amount) {
+        if (!Textures.hasVisualImages()) {
+            closedFor = 0;
+            return;
+        }
+        CampaignUIAPI ui = Global.getSector().getCampaignUI();
+        if (ui == null || ui.getCurrentInteractionDialog() != null || ui.isShowingDialog()) {
+            closedFor = 0;
+            return;
+        }
+        closedFor += amount;
+        if (closedFor < GRACE) return;
+        closedFor = 0;
+        String report = Textures.unloadVisualImages();
+        if (report != null && Global.getSettings().isDevMode()) SagaLog.info("visuals (dev): " + report);
+    }
+}

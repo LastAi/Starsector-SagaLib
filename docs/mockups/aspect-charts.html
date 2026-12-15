@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SagaLib: presentation formats, aspect ratios and sizes</title>
+<!--
+  Task #96, 2026-11-29. Chart 1: each format's frame in UI pixels, nested from the dialog window's
+  top-left, so their footprints compare. Chart 2: the proposed image files in pixels, nested the
+  same way, over the power-of-two grid (the texture each lands in shows as the cell it reaches).
+  Chart 3: banner heights against the text room they leave. Geometry measured in game (see
+  illustration-sizes.html); text lines about 18 UI px (measured from screenshots at UI 1.0 / 1.25).
+-->
+<style>
+  body { margin: 0; padding: 20px 26px 40px; background: #111518; color: #c8d2d4; font: 13px/1.45 "Segoe UI", Arial, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; color: #e6eef0; }
+  h2 { font-size: 16px; margin: 26px 0 4px; color: #f2c14e; }
+  .sub { color: #8aa0a6; max-width: 1150px; margin-bottom: 10px; }
+  .wrap { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+  svg { background: #05080a; border: 1px solid #22313a; border-radius: 6px; }
+  svg text { paint-order: stroke; stroke: #05080a; stroke-width: 4px; stroke-linejoin: round; }
+  table { border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 3px 8px; border-bottom: 1px solid #1d2a31; text-align: left; vertical-align: top; }
+  th { color: #8aa0a6; font-weight: 600; }
+  .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+  .sw.d { border-top-style: dashed; }
+  .note { color: #7f959b; font-size: 12px; max-width: 1150px; margin-top: 6px; }
+  .bad { color: #e0806a; } .ok { color: #6fcf8a; } .mid { color: #e0b450; }
+</style>
+</head>
+<body>
+<h1>Presentation formats: aspect ratios and sizes</h1>
+<div class="sub">Solid lines: the formats as they are now. Dashed: the proposed alternatives. Every rectangle starts at
+the top-left corner, so the corners where the lines meet compare the sizes.</div>
+
+<h2>1. How much of the dialog each format takes (frames in UI pixels)</h2>
+<div class="wrap"><svg id="c1"></svg><div id="t1"></div></div>
+<div class="note">The outer box is the dialog window at UI pixels (text, picture column and options), about
+1014 × 668. In game a picture hangs from the picture column (A–D), spans the top (E), runs down the column (F)
+or sits in the text (G); here they all start at one corner so their sizes compare.</div>
+
+<h2>2. The proposed image files (pixels), over the power-of-two grid</h2>
+<div class="wrap"><svg id="c2"></svg><div id="t2"></div></div>
+<div class="note">Grid lines at 256, 512, 1024 and 2048: the game stores each file in the smallest
+power-of-two rectangle that holds it, so the cell a file's corner reaches is its texture, and the empty
+part of that cell is the waste. Shown at half size.</div>
+
+<h2>3. The banner: its height against the text room it leaves</h2>
+<div class="wrap"><svg id="c3"></svg><div id="t3"></div></div>
+<div class="note">The text panel is 400 UI pixels tall; a banner takes its height plus a 10 px gap from it
+(the options stay where they are). About 18 UI pixels a line (measured at UI 1.0 and 1.25). Your screenshot
+at 300 high showed about four lines.</div>
+
+<h2>4. Pixel density: how many pixels each file spends on its share of the screen (base = 1.00)</h2>
+<div id="t4"></div>
+<div class="note"><b>Detail</b>: image pixels per UI pixel of the frame, by area, against the base illustration
+(819 × 512 in a 480 × 300 frame, 1.71 image pixels across per UI pixel). Above 1.00 the file carries more pixels
+than the base does for the same screen space; below 1.00 it is softer. 1.37 is the ceiling: a file at the
+2 × frame limit. <b>Memory cost</b>: the same with texture memory (padding included), so it shows what the extra
+pixels and the waste cost together. <b>At base density</b>: the file size that would match the base exactly.</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const pot = v => { let p = 1; while (p < v) p *= 2; return p; };
+const mb = (w, h) => (w * h * 4 / 1048576);
+function el(svg, tag, attrs, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; }
+
+const COL = { A: '#4fb3c8', B: '#6fcf8a', C: '#e08a4a', D: '#b48ef0', E: '#f2c14e', F: '#e05c7a', G: '#9ad0ff' };
+
+// ---- chart 1: frames in UI pixels ----
+const FRAMES = [
+  { k: 'A', name: 'A standard', w: 480, h: 300, r: '16:10' },
+  { k: 'B', name: 'B square', w: 400, h: 400, r: '1:1' },
+  { k: 'C', name: 'C portrait', w: 320, h: 480, r: '2:3' },
+  { k: 'C', name: 'C portrait (alt.)', w: 300, h: 480, r: '5:8', alt: 1 },
+  { k: 'D', name: 'D letterbox', w: 480, h: 206, r: '2.33:1' },
+  { k: 'D', name: 'D letterbox (alt.)', w: 480, h: 240, r: '2:1', alt: 1 },
+  { k: 'E', name: 'E banner', w: 990, h: 300, r: '3.3:1' },
+  { k: 'E', name: 'E banner (alt.)', w: 990, h: 248, r: '4:1', alt: 1 },
+  { k: 'F', name: 'F column', w: 480, h: 550, r: '0.87:1' },
+  { k: 'G', name: 'G strip', w: 500, h: 130, r: '3.85:1' },
+  { k: 'G', name: 'G strip (alt.)', w: 500, h: 125, r: '4:1', alt: 1 },
+];
+const WIN = { w: 1014, h: 668 };
+(function chart1() {
+  const s = 0.82, pad = 14, svg = document.getElementById('c1');
+  svg.setAttribute('width', WIN.w * s + pad * 2); svg.setAttribute('height', WIN.h * s + pad * 2);
+  el(svg, 'rect', { x: pad, y: pad, width: WIN.w * s, height: WIN.h * s, fill: '#0b1216', stroke: '#3a5560', 'stroke-width': 1.5 });
+  el(svg, 'text', { x: pad + WIN.w * s - 6, y: pad + WIN.h * s - 8, fill: '#6f8a91', 'font-size': 13, 'text-anchor': 'end' }, 'dialog window ≈ 1014 × 668');
+  // larger first so smaller ones draw on top
+  const order = FRAMES.slice().sort((a, b) => b.w * b.h - a.w * a.h);
+  for (const f of order) {
+    el(svg, 'rect', { x: pad, y: pad, width: f.w * s, height: f.h * s, fill: 'none', stroke: COL[f.k], 'stroke-width': f.alt ? 1.6 : 2.2,
+      'stroke-dasharray': f.alt ? '7 5' : 'none' });
+  }
+  // labels at each bottom-right corner, nudged so they don't sit on top of each other
+  const used = [];
+  for (const f of order) {
+    let x = pad + f.w * s - 5, y = pad + f.h * s - 5;
+    while (used.some(u => Math.abs(u.x - x) < 120 && Math.abs(u.y - y) < 15)) y -= 15;
+    used.push({ x, y });
+    el(svg, 'text', { x, y, fill: COL[f.k], 'font-size': 13, 'font-weight': f.alt ? 400 : 600, 'text-anchor': 'end' }, `${f.name.split(' ')[0]} ${f.r}  ${f.w}×${f.h}`);
+  }
+  const rows = FRAMES.map(f => `<tr><td><span class="sw${f.alt ? ' d' : ''}" style="border-color:${COL[f.k]}"></span>${f.name}</td>`
+    + `<td>${f.r}</td><td>${f.w} × ${f.h}</td><td>${Math.round(100 * f.w * f.h / (WIN.w * WIN.h))}%</td></tr>`).join('');
+  document.getElementById('t1').innerHTML = `<table><tr><th>format</th><th>aspect</th><th>frame (UI)</th><th>of the window</th></tr>${rows}</table>`;
+})();
+
+// ---- chart 2: proposed files in pixels over the power-of-two grid ----
+const FILES = [
+  { k: 'A', name: 'A standard (decided)', w: 819, h: 512 },
+  { k: 'B', name: 'B square', w: 512, h: 512 },
+  { k: 'C', name: 'C portrait 2:3', w: 512, h: 768 },
+  { k: 'C', name: 'C portrait 5:8 (alt.)', w: 512, h: 819, alt: 1 },
+  { k: 'D', name: 'D letterbox 2.33:1', w: 959, h: 411 },
+  { k: 'D', name: 'D letterbox 2:1 (alt.)', w: 960, h: 480, alt: 1 },
+  { k: 'E', name: 'E banner 3.3:1', w: 1689, h: 511 },
+  { k: 'E', name: 'E banner 4:1, sharp (alt.)', w: 1980, h: 496, alt: 1 },
+  { k: 'E', name: 'E banner 4:1, 1 MB (alt.)', w: 1021, h: 255, alt: 1 },
+  { k: 'F', name: 'F column', w: 893, h: 1023 },
+  { k: 'G', name: 'G strip 3.85:1', w: 984, h: 255 },
+  { k: 'G', name: 'G strip 4:1 (alt.)', w: 1000, h: 250, alt: 1 },
+];
+(function chart2() {
+  const s = 0.5, pad = 14, W = 2048, H = 1088, svg = document.getElementById('c2');
+  svg.setAttribute('width', W * s + pad * 2); svg.setAttribute('height', H * s + pad * 2);
+  for (const g of [256, 512, 1024, 2048]) {
+    const op = g === 256 ? .18 : .4;
+    if (g <= W) el(svg, 'line', { x1: pad + g * s, y1: pad, x2: pad + g * s, y2: pad + H * s, stroke: `rgba(140,170,180,${op})`, 'stroke-width': 1 });
+    if (g <= H) el(svg, 'line', { x1: pad, y1: pad + g * s, x2: pad + W * s, y2: pad + g * s, stroke: `rgba(140,170,180,${op})`, 'stroke-width': 1 });
+    el(svg, 'text', { x: pad + Math.min(g, W) * s - 3, y: pad + 12, fill: '#5d7a82', 'font-size': 11, 'text-anchor': 'end' }, g);
+    if (g <= H) el(svg, 'text', { x: pad + 4, y: pad + g * s - 4, fill: '#5d7a82', 'font-size': 11 }, g);
+  }
+  const order = FILES.slice().sort((a, b) => b.w * b.h - a.w * a.h);
+  for (const f of order) el(svg, 'rect', { x: pad, y: pad, width: f.w * s, height: f.h * s, fill: 'none', stroke: COL[f.k],
+    'stroke-width': f.alt ? 1.6 : 2.2, 'stroke-dasharray': f.alt ? '7 5' : 'none' });
+  const used = [];
+  for (const f of order) {
+    let x = pad + f.w * s - 5, y = pad + f.h * s - 5;
+    while (used.some(u => Math.abs(u.x - x) < 110 && Math.abs(u.y - y) < 15)) y -= 15;
+    used.push({ x, y });
+    el(svg, 'text', { x, y, fill: COL[f.k], 'font-size': 12.5, 'font-weight': f.alt ? 400 : 600, 'text-anchor': 'end' }, `${f.name.split(' ')[0]} ${f.w}×${f.h}`);
+  }
+  const rows = FILES.map(f => { const tw = pot(f.w), th = pot(f.h), m = mb(tw, th), waste = 1 - f.w * f.h / (tw * th);
+    return `<tr><td><span class="sw${f.alt ? ' d' : ''}" style="border-color:${COL[f.k]}"></span>${f.name}</td><td>${f.w} × ${f.h}</td>`
+      + `<td>${tw} × ${th}</td><td>${m.toFixed(m < 1 ? 2 : 0)} MB</td><td class="${waste <= .2 ? 'ok' : waste <= .3 ? 'mid' : 'bad'}">${Math.round(waste * 100)}%</td></tr>`; }).join('');
+  document.getElementById('t2').innerHTML = `<table><tr><th>file</th><th>size</th><th>texture</th><th>memory</th><th>waste</th></tr>${rows}</table>`;
+})();
+
+// ---- chart 3: banner heights and the text room ----
+const TEXT_H = 400, GAP = 10, LINE = 18, BW = 990;
+const BANNERS = [300, 248, 220, 198, 165, 124].map(h => ({ h, r: (BW / h).toFixed(1) + ':1' }));
+(function chart3() {
+  const s = 0.32, pad = 10, cellW = 1014 * s + 16, cellH = 668 * s + 64, perRow = 4, svg = document.getElementById('c3');
+  const all = [{ h: 0, r: 'no banner' }].concat(BANNERS);
+  svg.setAttribute('width', perRow * cellW + pad); svg.setAttribute('height', Math.ceil(all.length / perRow) * cellH + 6);
+  all.forEach((b, i) => {
+    const x0 = pad + (i % perRow) * cellW, row = Math.floor(i / perRow), y0 = 34 + row * cellH, ty = row * cellH;
+    el(svg, 'rect', { x: x0, y: y0, width: 1014 * s, height: 668 * s, fill: '#0b1216', stroke: '#3a5560' });
+    const top = y0 + 12 * s;
+    if (b.h) el(svg, 'rect', { x: x0 + 12 * s, y: top, width: BW * s, height: b.h * s, fill: 'rgba(242,193,78,.25)', stroke: COL.E });
+    // the text panel below it, and its lines
+    const tTop = top + (b.h ? (b.h + GAP) * s : 0), tH = (TEXT_H - (b.h ? b.h + GAP : 0)) * s;
+    el(svg, 'rect', { x: x0 + 12 * s, y: tTop, width: 500 * s, height: Math.max(0, tH), fill: 'rgba(79,179,200,.08)', stroke: '#2d6c7a' });
+    const lines = Math.floor((TEXT_H - (b.h ? b.h + GAP : 0)) / LINE);
+    for (let l = 0; l < lines; l++) el(svg, 'line', { x1: x0 + 18 * s, x2: x0 + (12 + 470 - (l % 3) * 60) * s, y1: tTop + (l + 0.75) * LINE * s, y2: tTop + (l + 0.75) * LINE * s, stroke: '#8fb0b8', 'stroke-width': 2 });
+    // no picture column when there's no banner: show the standard picture for scale
+    if (!b.h) el(svg, 'rect', { x: x0 + (12 + 510) * s, y: top, width: 480 * s, height: 300 * s, fill: 'rgba(79,179,200,.2)', stroke: COL.A });
+    // options
+    el(svg, 'rect', { x: x0 + 12 * s, y: y0 + 470 * s, width: 500 * s, height: 160 * s, fill: 'rgba(154,208,255,.06)', stroke: '#2a4652', 'stroke-dasharray': '3 3' });
+    el(svg, 'text', { x: x0 + 1014 * s / 2, y: ty + 18, fill: b.h ? COL.E : '#c8d2d4', 'font-size': 13, 'font-weight': 600, 'text-anchor': 'middle' },
+      b.h ? `${b.h} high (${b.r})` : 'standard picture');
+    el(svg, 'text', { x: x0 + 1014 * s / 2, y: y0 + 668 * s + 18, fill: lines >= 10 ? '#6fcf8a' : lines >= 7 ? '#e0b450' : '#e0806a', 'font-size': 13, 'text-anchor': 'middle' }, `about ${lines} lines of text`);
+  });
+  const rows = all.map(b => {
+    const lines = Math.floor((TEXT_H - (b.h ? b.h + GAP : 0)) / LINE);
+    if (!b.h) return `<tr><td>no banner</td><td>—</td><td>${lines}</td><td colspan="3">for comparison</td></tr>`;
+    // per memory class, the largest file of this banner's aspect that fits it (and 2 × the frame)
+    const a = BW / b.h;
+    const cell = (tw, th) => {
+      const w = Math.floor(Math.min(tw, 2 * BW, th * a)), h = Math.floor(w / a);
+      if (pot(w) !== tw || pot(h) !== th) return '<td>—</td>';
+      const sharp = w / (BW * 1.25), waste = 1 - w * h / (tw * th);
+      return `<td>${w} × ${h}, ${Math.round(waste * 100)}% waste, <span class="${sharp >= 1 ? 'ok' : sharp >= 0.8 ? 'mid' : 'bad'}">${sharp.toFixed(2)}</span></td>`;
+    };
+    return `<tr><td>${b.h}</td><td>${b.r}</td><td class="${lines >= 10 ? 'ok' : lines >= 7 ? 'mid' : 'bad'}">${lines}</td>`
+      + cell(1024, 256) + cell(2048, 256) + cell(2048, 512) + '</tr>';
+  }).join('');
+  document.getElementById('t3').innerHTML = `<table><tr><th>banner height (UI)</th><th>aspect</th><th>text lines</th>`
+    + `<th>in 1024 × 256 (1 MB)</th><th>in 2048 × 256 (2 MB)</th><th>in 2048 × 512 (4 MB)</th></tr>${rows}</table>`
+    + '<div class="note">Last number in each cell: image pixels per screen pixel at UI 1.25 (1.0 or more is sharp).</div>';
+})();
+
+// ---- table 4: pixel density against the base ----
+(function table4() {
+  const D = [
+    ['A', 'A standard (decided)', 819, 512, 480, 300], ['B', 'B square', 512, 512, 400, 400],
+    ['C', 'C portrait 2:3', 512, 768, 320, 480], ['C', 'C portrait 5:8 (alt.)', 512, 819, 300, 480, 1],
+    ['D', 'D letterbox 2.33:1', 959, 411, 480, 206], ['D', 'D letterbox 2:1 (alt.)', 960, 480, 480, 240, 1],
+    ['E', 'E banner 3.3:1', 1689, 511, 990, 300], ['E', 'E banner 4:1, sharp (alt.)', 1980, 496, 990, 248, 1],
+    ['E', 'E banner 4:1, 1 MB (alt.)', 1021, 255, 990, 248, 1], ['E', 'E banner 6:1 (proposed)', 1536, 256, 990, 165, 1],
+    ['E', 'E banner 8:1 (proposed)', 1980, 248, 990, 124, 1], ['F', 'F column', 893, 1023, 480, 550],
+    ['G', 'G strip 3.85:1', 984, 255, 500, 130], ['G', 'G strip 4:1 (alt.)', 1000, 250, 500, 125, 1],
+  ];
+  const baseD = 819 * 512 / (480 * 300), baseC = 1024 * 512 / (480 * 300);
+  const bar = v => { const w = Math.min(v, 1.6) / 1.6 * 120, c = v < 0.8 ? '#e0806a' : v <= 1.15 ? '#6fcf8a' : '#e0b450';
+    return `<span style="display:inline-block;position:relative;width:120px;height:10px;background:#162227;vertical-align:middle;margin-right:6px">`
+      + `<span style="position:absolute;left:0;top:0;height:10px;width:${w}px;background:${c}"></span>`
+      + `<span style="position:absolute;left:${120 / 1.6}px;top:-2px;height:14px;border-left:1px solid #c8d2d4"></span></span>${v.toFixed(2)}`; };
+  const rows = D.map(([k, name, w, h, fw, fh, alt]) => {
+    const tex = pot(w) * pot(h), det = w * h / (fw * fh) / baseD, cost = tex / (fw * fh) / baseC;
+    const f = Math.sqrt(baseD * fw * fh / (w * h)), bw = Math.round(w * f), bh = Math.round(h * f);
+    return `<tr><td><span class="sw${alt ? ' d' : ''}" style="border-color:${COL[k]}"></span>${name}</td><td>${w} × ${h}</td><td>${fw} × ${fh}</td>`
+      + `<td>${mb(pot(w), pot(h))} MB</td><td>${bar(det)}</td><td>${bar(cost)}</td><td>${bw} × ${bh} (${mb(pot(bw), pot(bh))} MB)</td></tr>`;
+  }).join('');
+  document.getElementById('t4').innerHTML = `<table><tr><th>file</th><th>size</th><th>frame (UI)</th><th>memory</th>`
+    + `<th>detail (white line = base)</th><th>memory cost</th><th>at base density</th></tr>${rows}</table>`;
+})();
+</script>
+</body>
+</html>

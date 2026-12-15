@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** The content index: rows from every mod, files loaded per mod, bad files skipped. */
 public final class ContentTests {
-    static final class FakeSource implements Content.Source {
+    static class FakeSource implements Content.Source {
         final JSONArray rows = new JSONArray();
         final Map<String, JSONObject> files = new HashMap<String, JSONObject>();
         boolean dev;
@@ -98,6 +98,33 @@ public final class ContentTests {
         Content c = Content.load(src);
         T.eq(1, c.profiles.size(), "profiles in dev mode");
         T.eq("P", c.profileList().get(0).name, "profile list");
+    }
+
+    /** Shared plugins: a visual nesting an optional mod's visual is left out (no error) when that mod is off. */
+    static FakeSource gatedVisuals(final boolean providerOn) throws Exception {
+        FakeSource src = new FakeSource() {
+            @Override
+            public boolean modEnabled(String mod) { return providerOn || !"ctl".equals(mod); }
+        };
+        // a disabled mod's rows aren't in the merged index
+        if (providerOn) src.row("ctl_visuals", "visuals", "data/sagaforge/visuals/ctl_visuals.json", "ctl")
+                .file("ctl", "data/sagaforge/visuals/ctl_visuals.json", "{'format':1,'visuals':[{'id':'ctl_seat','format':'free','width':100,'height':100,'image':'graphics/a.png'}]}");
+        return src.row("edi_visuals", "visuals", "data/sagaforge/visuals/edi_visuals.json", "edi")
+                .file("edi", "data/sagaforge/visuals/edi_visuals.json", "{'format':1,'visuals':["
+                        + "{'id':'edi_table','format':'banner','image':'graphics/b.png','modsWith':['ctl'],'layers':[{'id':'s','visual':'ctl_seat','x':0.5,'y':0.5}]},"
+                        + "{'id':'edi_plain','image':'graphics/c.png'}]}");
+    }
+
+    public static void visualWithModsWithSkippedWhenModOff() throws Exception {
+        Content off = Content.load(gatedVisuals(false));
+        T.yes(!off.visuals.containsKey("edi_table"), "the gated visual is left out");
+        T.yes(off.visuals.containsKey("edi_plain"), "the other visual stays");
+        T.eq("needs ctl (not enabled)", off.skippedVisuals.get("edi_table"), "why it was left out");
+        T.yes(!off.problems.has("ctl_seat"), "no nesting error for the missing visual: " + off.problems.all());
+        Content with = Content.load(gatedVisuals(true));
+        T.yes(with.visuals.containsKey("edi_table") && with.visuals.containsKey("ctl_seat"), "both visuals with the provider on");
+        T.eq(0, with.skippedVisuals.size(), "nothing skipped");
+        T.yes(!with.problems.has("ctl_seat"), "no nesting error: " + with.problems.all());
     }
 
     public static void brokenIndexDoesNotThrow() {

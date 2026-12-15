@@ -140,6 +140,116 @@
         "vgc_text/descriptions.vgc_box|RESOURCE.text1": "A box.",
         "vgc_text/factions.vgc_vanguard.displayName": "Vanguard"
       }
+    },
+    {
+      "id": "vgc_shop",
+      "json": {
+        "_sagaforge": {
+          "generated": "x"
+        },
+        "format": 1,
+        "id": "vgc_shop",
+        "type": "exchange",
+        "title": "Compact Exchange",
+        "text": "Scrip only.",
+        "currency": {
+          "kind": "variable",
+          "id": "$global.vgc_scrip",
+          "name": "scrip"
+        },
+        "offers": [
+          {
+            "id": "redeem",
+            "name": "Hand in supplies",
+            "text": "10 for one.",
+            "cost": [
+              "supplies:10"
+            ],
+            "gain": 1
+          },
+          {
+            "id": "hound",
+            "name": "A Hound",
+            "price": 4,
+            "ships": [
+              "hound_Standard"
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "title": "Day 1",
+            "text": "First."
+          }
+        ],
+        "labels": {
+          "close": "Close",
+          "soldOut": "Sold out"
+        }
+      },
+      "keys": {
+        "vgc_shop/id": "vgc_shop",
+        "vgc_shop/type": "exchange",
+        "vgc_shop/title": "Compact Exchange",
+        "vgc_shop/text": "Scrip only.",
+        "vgc_shop/currency.kind": "variable",
+        "vgc_shop/currency.id": "$global.vgc_scrip",
+        "vgc_shop/currency.name": "scrip",
+        "vgc_shop/offers[redeem].id": "redeem",
+        "vgc_shop/offers[redeem].name": "Hand in supplies",
+        "vgc_shop/offers[redeem].text": "10 for one.",
+        "vgc_shop/offers[redeem].cost[0]": "supplies:10",
+        "vgc_shop/offers[hound].id": "hound",
+        "vgc_shop/offers[hound].name": "A Hound",
+        "vgc_shop/offers[hound].ships[0]": "hound_Standard",
+        "vgc_shop/pages[0].title": "Day 1",
+        "vgc_shop/pages[0].text": "First.",
+        "vgc_shop/labels.close": "Close",
+        "vgc_shop/labels.soldOut": "Sold out"
+      }
+    },
+    {
+      "id": "vgc_visuals",
+      "json": {
+        "_sagaforge": {
+          "generated": "x"
+        },
+        "format": 1,
+        "visuals": [],
+        "cards": [
+          {
+            "id": "vgc_q_hand",
+            "reveal": {
+              "back": "a.png",
+              "say": "Your card: %s.",
+              "deck": [
+                {
+                  "image": "h.png",
+                  "title": "Ace of Hearts",
+                  "value": 14
+                }
+              ]
+            },
+            "cards": [
+              {
+                "option": "vgc_q_hand_c1",
+                "title": "Face down",
+                "detail": "Pick one."
+              }
+            ]
+          }
+        ]
+      },
+      "keys": {
+        "vgc_visuals/cards[vgc_q_hand].id": "vgc_q_hand",
+        "vgc_visuals/cards[vgc_q_hand].reveal.back": "a.png",
+        "vgc_visuals/cards[vgc_q_hand].reveal.say": "Your card: %s.",
+        "vgc_visuals/cards[vgc_q_hand].reveal.deck[0].image": "h.png",
+        "vgc_visuals/cards[vgc_q_hand].reveal.deck[0].title": "Ace of Hearts",
+        "vgc_visuals/cards[vgc_q_hand].cards[0].option": "vgc_q_hand_c1",
+        "vgc_visuals/cards[vgc_q_hand].cards[0].title": "Face down",
+        "vgc_visuals/cards[vgc_q_hand].cards[0].detail": "Pick one."
+      }
     }
   ]
 }

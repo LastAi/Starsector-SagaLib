@@ -1,0 +1,186 @@
+package lastai.sagalib.ui;
+
+import com.fs.starfarer.api.graphics.SpriteAPI;
+import com.fs.starfarer.api.util.Misc;
+import lastai.sagalib.core.Anim;
+import lastai.sagalib.core.Shapes;
+import lastai.sagalib.model.VisualsDef;
+import org.lwjgl.opengl.GL11;
+
+import java.awt.Color;
+
+/**
+ * Draws a visual (SagaLib 1.5) in a box on screen: the shape as one textured triangle fan, a soft
+ * edge as a ring fading to transparent, a border as an untextured ring, and the animation's frame,
+ * sheet cell, pan/zoom, cross-fade or pulse for the time since the visual appeared. Plain OpenGL
+ * 1.1 calls, as vanilla's own custom renderers use; the GL state is saved and restored around it.
+ */
+public final class VisualDraw {
+    private VisualDraw() {}
+
+    /** Draws {@code v} with its images {@code sprites} (same order; nulls are skipped) in x,y,w,h (bottom-left origin). */
+    public static void draw(VisualsDef.Visual v, SpriteAPI[] sprites, float x, float y, float w, float h, float t, float alpha) {
+        if (sprites == null || sprites.length == 0 || alpha <= 0) return;
+        int a = 0, b = -1;
+        float mix = 0, bright = 1f, zoom = 1f, panX = 0, panY = 0;
+        float[] cell = null;
+        String anim = v.animation;
+        if ("frames".equals(anim)) a = Anim.frame(t, v.fps, sprites.length, v.loop);
+        else if ("sheet".equals(anim)) cell = Anim.sheetCell(Anim.frame(t, v.fps, v.frameCount(), v.loop), v.columns, v.rows);
+        else if ("pan".equals(anim)) {
+            float p = Anim.pingPong(t, v.seconds);
+            zoom = 1f + (v.zoom - 1f) * p;
+            panX = v.panX * p;
+            panY = v.panY * p;
+        } else if ("slideshow".equals(anim)) {
+            float[] s = Anim.slide(t, v.hold, v.fade, sprites.length, "once".equals(v.loop));
+            a = (int) s[0];
+            b = (int) s[1];
+            mix = s[2];
+        } else if ("pulse".equals(anim)) {
+            bright = 1f - v.depth * (0.5f - 0.5f * (float) Math.cos(Math.PI * 2 * t / v.seconds));
+        }
+        SpriteAPI sa = a < sprites.length ? sprites[a] : null;
+        if (sa == null) return;
+
+        // the drawn box: the whole box, or the image's aspect inside it ("contain")
+        float imgW = sa.getWidth(), imgH = sa.getHeight();
+        if (cell != null) {
+            imgW *= (cell[2] - cell[0]);
+            imgH *= (cell[3] - cell[1]);
+        }
+        float dw = w, dh = h;
+        if ("contain".equals(v.fit)) {
+            float[] c = Shapes.containBox(imgW, imgH, w, h);
+            dw = c[0];
+            dh = c[1];
+        }
+        float cx = x + w / 2f, cy = y + h / 2f;
+        float[] outer = Shapes.outline(v.shape, dw, dh, v.radius);
+
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT | GL11.GL_TEXTURE_BIT);
+        try {
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            float[] tint = rgba(v.tint, null);
+            picture(sa, region(v, sa, cell, dw, dh, zoom, panX, panY), outer, dw, dh, cx, cy, v.soft, tint, bright, alpha);
+            if (b >= 0 && b != a && mix > 0 && b < sprites.length && sprites[b] != null)
+                picture(sprites[b], region(v, sprites[b], null, dw, dh, 1f, 0, 0), outer, dw, dh, cx, cy, v.soft, tint, bright, alpha * mix);
+            if (v.border > 0) {
+                GL11.glDisable(GL11.GL_TEXTURE_2D);
+                float[] bc = rgba(v.borderColor, Misc.getBasePlayerColor());
+                ring(outer, Shapes.inset(outer, dw, dh, v.border), cx, cy, bc, bc, alpha);
+            }
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
+    /** The image part shown (fractions of the image, y from the top). */
+    private static float[] region(VisualsDef.Visual v, SpriteAPI s, float[] cell, float dw, float dh, float zoom, float panX, float panY) {
+        String fit = "cover".equals(v.fit) ? "cover" : "stretch";
+        if (cell == null) return Shapes.region(fit, s.getWidth(), s.getHeight(), dw, dh, zoom, panX, panY);
+        float cw = s.getWidth() * (cell[2] - cell[0]), ch = s.getHeight() * (cell[3] - cell[1]);
+        float[] r = Shapes.region(fit, cw, ch, dw, dh, zoom, panX, panY);
+        float sx = cell[2] - cell[0], sy = cell[3] - cell[1];
+        return new float[]{cell[0] + r[0] * sx, cell[1] + r[1] * sy, cell[0] + r[2] * sx, cell[1] + r[3] * sy};
+    }
+
+    private static void picture(SpriteAPI s, float[] r, float[] outer, float dw, float dh, float cx, float cy, float soft,
+                                float[] tint, float bright, float alpha) {
+        s.bindTexture();
+        float tw = s.getTextureWidth(), th = s.getTextureHeight();
+        float cr = tint == null ? 1 : tint[0], cg = tint == null ? 1 : tint[1], cb = tint == null ? 1 : tint[2];
+        float ca = (tint == null ? 1 : tint[3]) * alpha;
+        cr *= bright;
+        cg *= bright;
+        cb *= bright;
+        float[] inner = soft > 0 ? Shapes.inset(outer, dw, dh, soft) : outer;
+        GL11.glColor4f(cr, cg, cb, ca);
+        GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+        vertex(0, 0, r, dw, dh, tw, th, cx, cy);
+        for (int i = 0; i <= inner.length; i += 2) {
+            int k = i % inner.length;
+            vertex(inner[k], inner[k + 1], r, dw, dh, tw, th, cx, cy);
+        }
+        GL11.glEnd();
+        if (soft > 0) {
+            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+            for (int i = 0; i <= outer.length; i += 2) {
+                int k = i % outer.length;
+                GL11.glColor4f(cr, cg, cb, ca);
+                vertex(inner[k], inner[k + 1], r, dw, dh, tw, th, cx, cy);
+                GL11.glColor4f(cr, cg, cb, 0f);
+                vertex(outer[k], outer[k + 1], r, dw, dh, tw, th, cx, cy);
+            }
+            GL11.glEnd();
+        }
+    }
+
+    private static void vertex(float px, float py, float[] r, float dw, float dh, float tw, float th, float cx, float cy) {
+        float fx = (px + dw / 2f) / dw;
+        float fyUp = (py + dh / 2f) / dh;
+        float ix = r[0] + fx * (r[2] - r[0]);
+        float iyTop = r[3] - fyUp * (r[3] - r[1]);
+        // the game's textures run bottom-up (vanilla's sheet math measures texY from the bottom)
+        GL11.glTexCoord2f(ix * tw, (1f - iyTop) * th);
+        GL11.glVertex2f(cx + px, cy + py);
+    }
+
+    /** An untextured ring between two outlines of the same point count. */
+    static void ring(float[] outer, float[] inner, float cx, float cy, float[] cOut, float[] cIn, float alpha) {
+        GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+        for (int i = 0; i <= outer.length; i += 2) {
+            int k = i % outer.length;
+            GL11.glColor4f(cIn[0], cIn[1], cIn[2], cIn[3] * alpha);
+            GL11.glVertex2f(cx + inner[k], cy + inner[k + 1]);
+            GL11.glColor4f(cOut[0], cOut[1], cOut[2], cOut[3] * alpha);
+            GL11.glVertex2f(cx + outer[k], cy + outer[k + 1]);
+        }
+        GL11.glEnd();
+    }
+
+    /** A filled, untextured shape (card backgrounds, hover highlights). */
+    static void fill(String shape, float x, float y, float w, float h, float radius, Color c, float alpha) {
+        float[] pts = Shapes.outline(shape, w, h, radius);
+        float cx = x + w / 2f, cy = y + h / 2f;
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
+        try {
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(c.getRed() / 255f, c.getGreen() / 255f, c.getBlue() / 255f, c.getAlpha() / 255f * alpha);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            GL11.glVertex2f(cx, cy);
+            for (int i = 0; i <= pts.length; i += 2) {
+                int k = i % pts.length;
+                GL11.glVertex2f(cx + pts[k], cy + pts[k + 1]);
+            }
+            GL11.glEnd();
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
+    /** An outline ring of {@code width} pixels. */
+    static void outline(String shape, float x, float y, float w, float h, float radius, float width, Color c, float alpha) {
+        float[] outer = Shapes.outline(shape, w, h, radius);
+        float[] col = rgba(null, c);
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
+        try {
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            ring(outer, Shapes.inset(outer, w, h, width), x + w / 2f, y + h / 2f, col, col, alpha);
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
+    static float[] rgba(int[] c, Color def) {
+        if (c != null) return new float[]{c[0] / 255f, c[1] / 255f, c[2] / 255f, c[3] / 255f};
+        if (def == null) return null;
+        return new float[]{def.getRed() / 255f, def.getGreen() / 255f, def.getBlue() / 255f, def.getAlpha() / 255f};
+    }
+}

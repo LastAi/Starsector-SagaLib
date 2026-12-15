@@ -111,4 +111,33 @@ public final class TranslationTests {
         Content c = Content.load(new ContentTests.FakeSource().row("nolang", "translation", "x.csv", "m"));
         T.yes(c.problems.has("needs the id <mod id>/<language>"), "id without a language");
     }
+
+    /** Task #100 (E8): a menu's texts, its offers, pages and button words, and a card set's titles are translated like any content. */
+    public static void menusAndCardSetsAreTranslated() throws Exception {
+        ContentTests.FakeSource src = new ContentTests.FakeSource()
+                .row("vgc_shop", "menu", "data/sagaforge/menus/vgc_shop.json", "vgc")
+                .row("vgc_visuals", "visuals", "data/sagaforge/visuals/vgc_visuals.json", "vgc")
+                .row("vgc/de", "translation", "data/sagaforge/translations/vgc.de.csv", "vgc_de")
+                .file("vgc", "data/sagaforge/menus/vgc_shop.json",
+                        "{'format':1,'id':'vgc_shop','title':'Exchange','currency':{'kind':'variable','id':'$global.vgc_scrip','name':'scrip'},"
+                                + "'offers':[{'id':'hound','name':'A Hound','price':4,'ships':['hound_Standard'],'stock':1}],'labels':{'soldOut':'Sold out','close':'Close'}}")
+                .file("vgc", "data/sagaforge/visuals/vgc_visuals.json",
+                        "{'format':1,'visuals':[],'cards':[{'id':'vgc_q_hand','cards':[{'option':'vgc_q_c1','title':'Face down','image':'graphics/a.png'}]}]}");
+        src.csvs.put("vgc_de/data/sagaforge/translations/vgc.de.csv", csv(
+                new String[] { "vgc_shop/title", "Tauschbörse", TextKeys.fingerprint("Exchange") },
+                new String[] { "vgc_shop/currency.name", "Marken", TextKeys.fingerprint("scrip") },
+                new String[] { "vgc_shop/offers[hound].name", "Ein Hound", TextKeys.fingerprint("A Hound") },
+                new String[] { "vgc_shop/labels.soldOut", "Ausverkauft", TextKeys.fingerprint("Sold out") },
+                new String[] { "vgc_visuals/cards[vgc_q_hand].cards[0].title", "Verdeckt", TextKeys.fingerprint("Face down") }));
+        Content c = Content.load(src);
+        T.eq(0, c.problems.errors(), "no errors " + c.problems.all());
+        lastai.sagalib.model.MenuDef m = c.menus.get("vgc_shop");
+        T.eq("Tauschbörse", m.title, "title");
+        T.eq("Marken", m.currencyName, "currency name");
+        T.eq("Ein Hound", m.offer("hound").name, "offer name");
+        T.eq("Ausverkauft", m.label("soldOut"), "button word");
+        T.eq("Close", m.label("close"), "an untranslated word stays");
+        T.eq("$global.vgc_scrip", m.currencyId, "a key is never a text to change");
+        T.eq("Verdeckt", c.cardSets.get("vgc_q_hand").cards.get(0).title, "card title");
+    }
 }

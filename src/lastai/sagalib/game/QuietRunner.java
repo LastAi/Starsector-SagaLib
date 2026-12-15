@@ -35,12 +35,18 @@ public final class QuietRunner {
     }
 
     /** False when the campaign isn't up yet (try again later); true when run. */
-    public static boolean run(String trigger, List<QuietOps.Op> ops) {
+    public static boolean run(String trigger, List<QuietOps.Op> ops) { return run(trigger, ops, null); }
+
+    /**
+     * Task #100: the same ops with their "Gained …" lines in a dialog's text (a menu's page read for the
+     * first time: the lines show under the menu, as its exchange's do); null = campaign messages.
+     */
+    public static boolean run(String trigger, List<QuietOps.Op> ops, com.fs.starfarer.api.campaign.TextPanelAPI text) {
         if (Global.getCurrentState() != GameState.CAMPAIGN || Global.getSector().getPlayerFleet() == null) return false;
         final String where = "quiet actions of " + trigger;
         final Map<String, MemoryAPI> map = memoryMap();
         final GameMemory mem = new GameMemory(map);
-        QuietOps.run(ops, mem, new Host(where, map, mem), where);
+        QuietOps.run(ops, mem, new Host(where, map, mem, text == null ? GameEffects.withMessages() : new GameEffects(text)), where);
         return true;
     }
 
@@ -48,9 +54,10 @@ public final class QuietRunner {
         private final String where;
         private final Map<String, MemoryAPI> map;
         private final GameMemory mem;
-        private final GameEffects fx = GameEffects.withMessages();
+        private final GameEffects fx;
 
-        Host(String where, Map<String, MemoryAPI> map, GameMemory mem) {
+        Host(String where, Map<String, MemoryAPI> map, GameMemory mem, GameEffects fx) {
+            this.fx = fx;
             this.where = where;
             this.map = map;
             this.mem = mem;

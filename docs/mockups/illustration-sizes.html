@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SagaLib: illustration sizes in the dialog</title>
+<!--
+  A planning tool (task #96, 2026-11-29): the dialog as the game lays it out, to work out picture
+  sizes and aspect ratios without starting the game. Geometry measured in game (SagaLib dev log,
+  0.98a): the dialog is the same size in UI pixels at every resolution and centred; at 1280 × 800 UI
+  the picture column's top-left is at 670, 120 (y down), 480 wide, 10 right of the 500-wide text
+  panel; the dialog's bottom 120 above the screen's; the options end about 90 below it. At 3440 ×
+  1440 the game ran at UI scale 1.25 (a 2752 × 1152 UI screen). Formats as core/Formats.java.
+  The game stores a texture rounded up to powers of two, 4 bytes a pixel.
+-->
+<style>
+  :root { --ui: #4fb3c8; --ui-dark: #1d4d58; --text: #c8d2d4; --hi: #f2c14e; --opt: #9fd8e8;
+          --bg: #05080a; --panel: #0b1216; --ok: #4caf6a; --check: #d9a441; --bad: #c8604a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 22px 40px; background: #111518; color: var(--text);
+         font: 13px/1.45 "Segoe UI", Arial, sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 4px; color: #e6eef0; }
+  .sub { color: #8aa0a6; margin-bottom: 14px; max-width: 1100px; }
+  .layout { display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
+  .card { background: #0d1215; border: 1px solid #22313a; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 13px; margin: 0 0 8px; color: var(--hi); font-weight: 600; letter-spacing: .3px; }
+  label { display: block; margin: 6px 0 2px; color: #9fb4ba; font-size: 12px; }
+  select, input[type=number], input[type=file] { width: 100%; background: #0a0f12; color: var(--text);
+         border: 1px solid #2a3c45; border-radius: 4px; padding: 4px 6px; font: inherit; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .chk { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #9fb4ba; font-size: 12px; }
+  .chk input { width: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  td { padding: 2px 4px; border-bottom: 1px solid #1a262d; vertical-align: top; }
+  td:first-child { color: #8aa0a6; white-space: nowrap; }
+  td b { color: #e6eef0; font-weight: 600; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 11px; font-weight: 600; color: #071012; }
+  .ok { background: var(--ok); } .check { background: var(--check); } .bad { background: var(--bad); color: #fff; }
+  .sugg td { cursor: pointer; } .sugg tr:hover td { background: #13212a; }
+  .stage-wrap { background: #000; border: 1px solid #22313a; border-radius: 8px; padding: 10px; overflow: auto; }
+  .stage-head { display: flex; justify-content: space-between; color: #8aa0a6; font-size: 12px; margin-bottom: 6px; }
+  #screen { position: relative; background: radial-gradient(ellipse at 30% 40%, #0d1a22, #020405 70%); overflow: hidden; }
+  .win { position: absolute; border: 1px solid var(--ui); background: rgba(5,8,10,.94); }
+  .txtp { position: absolute; color: var(--text); overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; }
+  .txtp .h { color: var(--hi); }
+  .opts { position: absolute; color: var(--opt); }
+  .pic { position: absolute; outline: 1px solid var(--ui); overflow: hidden; background: #0a1418; }
+  .pic canvas, .strip canvas { display: block; width: 100%; height: 100%; }
+  .slot { position: absolute; outline: 1px dashed rgba(242,193,78,.55); pointer-events: none; }
+  .note { color: #7f959b; font-size: 11.5px; margin-top: 6px; }
+  .real { margin-top: 14px; overflow-x: auto; }
+  .real .frame { display: inline-block; outline: 1px solid var(--ui); background: #0a1418; }
+  code { color: #cfe3e8; background: #0a1013; padding: 0 3px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>Illustration sizes in the dialog</h1>
+<div class="sub">The dialog as the game lays it out (measured in game), to choose picture sizes and aspect ratios.
+Load your own image to see it cropped and resampled to the size you pick; the numbers show the texture the game
+will store and whether the screen can show the detail. Vanilla illustrations: 90 of 91 are 480 × 300.</div>
+
+<div class="layout">
+<div>
+  <div class="card">
+    <h2>Screen</h2>
+    <label>Resolution and UI scale</label>
+    <select id="screenSel">
+      <option value="1280,800,1">1280 × 800, UI 1.0 (the measurements)</option>
+      <option value="1600,900,1">1600 × 900, UI 1.0</option>
+      <option value="1600,900,1.25">1600 × 900, UI 1.25</option>
+      <option value="1920,1080,1">1920 × 1080, UI 1.0</option>
+      <option value="1920,1080,1.5">1920 × 1080, UI 1.5</option>
+      <option value="2560,1440,1">2560 × 1440, UI 1.0</option>
+      <option value="2560,1440,1.5">2560 × 1440, UI 1.5</option>
+      <option value="3440,1440,1.25" selected>3440 × 1440, UI 1.25 (the user's)</option>
+      <option value="3840,2160,2">3840 × 2160, UI 2.0</option>
+      <option value="custom">Custom…</option>
+    </select>
+    <div class="row" id="customScreen" style="display:none">
+      <div><label>Width</label><input type="number" id="scrW" value="3440"></div>
+      <div><label>Height</label><input type="number" id="scrH" value="1440"></div>
+      <div><label>UI scale</label><input type="number" id="scrS" value="1.25" step="0.05"></div>
+    </div>
+    <label>Text size in the dialog: <span id="tsVal">100%</span></label>
+    <input type="range" id="ts" min="50" max="250" step="5" value="100" style="width:100%">
+    <div class="note">An approximation: the game's font and line spacing differ; use it to judge how much
+      room the text takes next to the picture. Screens shorter than 800 UI pixels (1600 × 900 at UI
+      1.25) squeeze the game's dialog a little; the mock-up doesn't.</div>
+  </div>
+
+  <div class="card">
+    <h2>Picture</h2>
+    <label>Format (where it goes; its size in UI pixels)</label>
+    <select id="fmt">
+      <option value="standard">A standard, 480 × 300 (vanilla)</option>
+      <option value="square">B square, 300 × 300</option>
+      <option value="portrait">C portrait, 320 × 480</option>
+      <option value="letterbox">D letterbox, 480 × 206</option>
+      <option value="banner">E banner, across the top × 300</option>
+      <option value="column">F column, the column's full height</option>
+      <option value="strip">G strip, in the text × 130</option>
+    </select>
+    <div class="row">
+      <div><label>Frame width (0 = format)</label><input type="number" id="fw" value="0" min="0"></div>
+      <div><label>Frame height (0 = format)</label><input type="number" id="fh" value="0" min="0"></div>
+    </div>
+    <label>Align (narrower than the column)</label>
+    <select id="align"><option>center</option><option>outer</option><option>inner</option></select>
+    <label>Fit</label>
+    <select id="fit"><option value="cover">cover (fill, crop the overflow)</option><option value="contain">contain (whole image)</option><option value="stretch">stretch</option></select>
+    <label>Full-frame layer with parallax (pixels each way; 0 = a still picture)</label>
+    <input type="number" id="par" value="0" min="0">
+  </div>
+
+  <div class="card">
+    <h2>Image file</h2>
+    <label>Your image (stays on this computer)</label>
+    <input type="file" id="file" accept="image/*">
+    <div class="row">
+      <div><label>Asset width</label><input type="number" id="aw" value="960" min="1"></div>
+      <div><label>Asset height</label><input type="number" id="ah" value="600" min="1"></div>
+    </div>
+    <div class="chk"><input type="checkbox" id="keepAspect" checked><span>Keep the loaded image's aspect when typing a size</span></div>
+    <div class="note" id="srcNote">No image loaded: a test pattern stands in.</div>
+    <div class="note">The asset size is what the file would be exported at: the image is resampled to it first,
+      then drawn into the frame, as the game would.</div>
+  </div>
+
+  <div class="card">
+    <h2>Numbers</h2>
+    <table id="nums"></table>
+  </div>
+
+  <div class="card">
+    <h2>Sizes that waste least (within the rule)</h2>
+    <table class="sugg" id="sugg"></table>
+    <div class="note">Click a row to use it. The rule (2026-11-29): an asset no larger than twice the frame
+      it is drawn in (2 × 480 × 300 = 960 × 600 for a standard picture); exceptions for special cases.</div>
+  </div>
+</div>
+
+<div>
+  <div class="stage-wrap">
+    <div class="stage-head"><span id="stageLabel"></span>
+      <span><label class="chk" style="margin:0;display:inline-flex"><input type="checkbox" id="zoomDlg" checked>zoom to the dialog</label></span></div>
+    <div id="screen"></div>
+  </div>
+  <div class="card real">
+    <h2>The picture at its real size on that screen</h2>
+    <div class="note" id="realNote"></div>
+    <div id="realHolder"></div>
+  </div>
+</div>
+</div>
+
+<script>
+// ---- geometry (UI pixels, y down, for a 1280 × 800 UI screen; centred on larger ones) ----
+const BASE = { w: 1280, h: 800 };
+const COLUMN = 480, GAP = 10, MARGIN = 10, TEXT_W = 500;
+const SLOT = { x: 670, top: 120 };           // the picture column's top-left
+const DIALOG_BOTTOM = 680;                     // y down: 120 above the screen's bottom
+const WINDOW_BELOW = 90;                       // the options end about this far below it
+const TEXT_TOP = 120, TEXT_H = 400;
+const FORMATS = {
+  standard: [480, 300], square: [300, 300], portrait: [320, 480], letterbox: [480, 206],
+  banner: [0, 300], column: [480, 0], strip: [0, 130]
+};
+
+const $ = id => document.getElementById(id);
+let img = null; // the loaded image, or null for the test pattern
+
+function screen() {
+  const v = $('screenSel').value;
+  if (v === 'custom') return { w: +$('scrW').value || 1280, h: +$('scrH').value || 800, s: +$('scrS').value || 1 };
+  const [w, h, s] = v.split(',').map(Number);
+  return { w, h, s };
+}
+
+/** The frame {x, y, w, h} (UI, y down, on the 1280 × 800 layout) and where it sits. */
+function frame() {
+  const f = $('fmt').value, own = FORMATS[f];
+  let w = +$('fw').value || 0, h = +$('fh').value || 0;
+  const align = $('align').value;
+  const alignX = cw => cw >= COLUMN || align === 'inner' ? SLOT.x : align === 'outer' ? SLOT.x + COLUMN - cw : SLOT.x + (COLUMN - cw) / 2;
+  if (f === 'banner') {
+    const left = SLOT.x - GAP - TEXT_W, right = SLOT.x + COLUMN;
+    const bh = h || own[1], bw = w ? Math.min(w, right - left) : right - left;
+    // the text and the column move down by the banner's height + the gap; the banner sits above them
+    return { x: left + (right - left - bw) / 2, y: SLOT.top, w: bw, h: bh, shift: bh + GAP, place: 'banner' };
+  }
+  if (f === 'column') {
+    const cw = w || COLUMN, ch = h || Math.max(100, DIALOG_BOTTOM - MARGIN - SLOT.top);
+    return { x: alignX(cw), y: SLOT.top, w: cw, h: ch, shift: 0, place: 'column' };
+  }
+  if (f === 'strip') {
+    const sw = w || TEXT_W, sh = h || own[1];
+    return { x: SLOT.x - GAP - TEXT_W, y: TEXT_TOP + 88, w: Math.min(sw, TEXT_W), h: sh, shift: 0, place: 'text' };
+  }
+  const fw = w || own[0], fh = h || own[1];
+  return { x: alignX(fw), y: SLOT.top, w: fw, h: fh, shift: 0, place: 'column' };
+}
+
+const pot = v => { let p = 1; while (p < v) p *= 2; return p; };
+const mb = (w, h) => w * h * 4 / 1048576;
+const fmt1 = v => (Math.round(v * 10) / 10).toString();
+const pct = v => Math.round(v * 100) + '%';
+
+/** The size the asset should cover: the frame, plus the parallax margin on each side for a moving layer. */
+function needed(fr) {
+  const p = +$('par').value || 0;
+  return { w: fr.w + 2 * p, h: fr.h + 2 * p, p };
+}
+
+// ---- the test pattern (when no image is loaded) ----
+function pattern(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, w, h); grd.addColorStop(0, '#1b3a4a'); grd.addColorStop(1, '#4a2b1b');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = Math.max(1, w / 480);
+  const step = Math.max(8, Math.round(w / 24));
+  for (let x = 0; x <= w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  for (let y = 0; y <= h; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.font = `${Math.round(h / 9)}px Segoe UI, Arial`; g.textAlign = 'center';
+  g.fillText(`${w} × ${h}`, w / 2, h / 2);
+  g.font = `${Math.round(h / 22)}px Segoe UI, Arial`;
+  g.fillText('fine text shows how sharp it stays', w / 2, h / 2 + h / 9);
+  g.strokeStyle = '#f2c14e'; g.lineWidth = Math.max(2, w / 240); g.strokeRect(2, 2, w - 4, h - 4);
+  return c;
+}
+
+/** The asset as exported: the source resampled to aw × ah. */
+function asset(aw, ah) {
+  if (!img) return pattern(aw, ah);
+  const c = document.createElement('canvas'); c.width = aw; c.height = ah;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, aw, ah);
+  return c;
+}
+
+/** Draws the asset into a canvas of cw × ch device pixels, as the frame shows it (fit). */
+function drawInto(canvas, a, cw, ch, fit, parallaxFrac) {
+  canvas.width = Math.max(1, Math.round(cw)); canvas.height = Math.max(1, Math.round(ch));
+  const g = canvas.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.fillStyle = '#0a1418'; g.fillRect(0, 0, canvas.width, canvas.height);
+  const iw = a.width, ih = a.height;
+  if (fit === 'stretch') { g.drawImage(a, 0, 0, canvas.width, canvas.height); return; }
+  if (fit === 'contain') {
+    const s = Math.min(canvas.width / iw, canvas.height / ih), dw = iw * s, dh = ih * s;
+    g.drawImage(a, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh); return;
+  }
+  // cover; a parallax layer is drawn larger than the frame by its margin (the centred view)
+  const grow = 1 + parallaxFrac;
+  const s = Math.max(canvas.width * grow / iw, canvas.height * grow / ih);
+  const dw = iw * s, dh = ih * s;
+  g.drawImage(a, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+}
+
+function render() {
+  const sc = screen();
+  $('customScreen').style.display = $('screenSel').value === 'custom' ? 'flex' : 'none';
+  const uiW = sc.w / sc.s, uiH = sc.h / sc.s;
+  const offX = (uiW - BASE.w) / 2, offY = (uiH - BASE.h) / 2;
+  const fr = frame(), need = needed(fr);
+  const aw = Math.max(1, +$('aw').value || 1), ah = Math.max(1, +$('ah').value || 1);
+  const fit = $('fit').value;
+
+  // ---- the stage: the whole UI screen or the dialog, scaled to the page ----
+  const zoom = $('zoomDlg').checked;
+  const view = zoom ? { x: offX + 130, y: offY + 80, w: 1050, h: 720 } : { x: 0, y: 0, w: uiW, h: uiH };
+  const avail = Math.min(1100, document.querySelector('.stage-wrap').clientWidth - 22);
+  const k = avail / view.w;
+  const S = $('screen'); S.innerHTML = '';
+  S.style.width = view.w * k + 'px'; S.style.height = view.h * k + 'px';
+  const box = (cls, x, y, w, h) => { const d = document.createElement('div'); d.className = cls;
+    Object.assign(d.style, { left: (x - view.x) * k + 'px', top: (y - view.y) * k + 'px', width: w * k + 'px', height: h * k + 'px' }); S.appendChild(d); return d; };
+  const X = x => x + offX, Y = y => y + offY;
+  // the dialog window (approximate edges around the measured panels)
+  const sh = fr.shift;
+  box('win', X(SLOT.x - GAP - TEXT_W - 12), Y(SLOT.top - 12), TEXT_W + GAP + COLUMN + 24, DIALOG_BOTTOM + WINDOW_BELOW - SLOT.top + 18);
+  // text panel and options (moved down by a banner)
+  const t = box('txtp', X(SLOT.x - GAP - TEXT_W + 6), Y(TEXT_TOP + sh + 4), TEXT_W - 12, TEXT_H - sh - 8);
+  const ts = (+$('ts').value || 100) / 100; $('tsVal').textContent = Math.round(ts * 100) + '%';
+  t.style.fontSize = 14 * ts * k + 'px'; t.style.lineHeight = 1.45;
+  t.innerHTML = '<p>The station\'s bar is half full. Crews from three fleets sit apart, and a woman in a dark uniform '
+    + 'watches the door from the far end of the counter.</p><p><span class="h">"You\'re the captain with the cargo,"</span> she says. '
+    + '"Sit. We have something to discuss."</p>';
+  const o = box('opts', X(SLOT.x - GAP - TEXT_W + 10), Y(DIALOG_BOTTOM - 86), TEXT_W, 175);
+  o.style.fontSize = 17 * ts * k + 'px'; o.style.lineHeight = 1.65;
+  o.innerHTML = '<div style="color:#e6eef0;font-size:1.12em;margin-bottom:.2em">You decide to...</div>' + ['Ask about the cargo', 'Ask who she is', 'Order a drink', 'Leave'].map((s, i) => `<span style="color:#f2c14e">${i + 1}.</span> ${s}`).join('<br>');
+  // the standard slot, for comparison
+  if (!(fr.place === 'column' && fr.w === 480 && fr.h === 300)) box('slot', X(SLOT.x), Y(SLOT.top + sh), COLUMN, 300);
+  // the picture
+  const p = box('pic', X(fr.x), Y(fr.y), fr.w, fr.h);
+  const cv = document.createElement('canvas'); p.appendChild(cv);
+  const a = asset(aw, ah);
+  drawInto(cv, a, fr.w * k * devicePixelRatio, fr.h * k * devicePixelRatio, fit, need.p ? 2 * need.p / Math.min(fr.w, fr.h) : 0);
+  $('stageLabel').textContent = `${sc.w} × ${sc.h} at UI ${sc.s} = a ${Math.round(uiW)} × ${Math.round(uiH)} UI screen; shown at ${fmt1(k * 100)}%`
+    + (zoom ? ' (the dialog)' : ' (the whole screen)');
+
+  // ---- the real-size view ----
+  const physW = fr.w * sc.s, physH = fr.h * sc.s;
+  const rc = document.createElement('canvas');
+  drawInto(rc, a, physW, physH, fit, need.p ? 2 * need.p / Math.min(fr.w, fr.h) : 0);
+  rc.style.width = physW / devicePixelRatio + 'px'; rc.style.height = physH / devicePixelRatio + 'px';
+  const holder = $('realHolder'); holder.innerHTML = ''; const fd = document.createElement('div'); fd.className = 'frame'; fd.appendChild(rc); holder.appendChild(fd);
+  $('realNote').textContent = `${Math.round(physW)} × ${Math.round(physH)} screen pixels (this page shows them 1:1 if your browser zoom is 100%). `
+    + `What you see is what that screen would show of a ${aw} × ${ah} asset.`;
+
+  // ---- numbers ----
+  const tw = pot(aw), th = pot(ah), tex = mb(tw, th), used = mb(aw, ah);
+  const ia = aw / ah, fa = fr.w / fr.h;
+  let crop = 0;
+  if (fit === 'cover') crop = ia > fa ? 1 - fa / ia : 1 - ia / fa;
+  const lim = { w: 2 * need.w, h: 2 * need.h };
+  const ok = aw <= lim.w && ah <= lim.h;
+  const density = Math.min(aw / (need.w * sc.s), ah / (need.h * sc.s));
+  const dens = density >= 1 ? `<span class="tag ok">sharp</span> ${fmt1(density)} image px per screen px`
+    : density >= 0.8 ? `<span class="tag check">slightly soft</span> ${fmt1(density)} image px per screen px`
+    : `<span class="tag bad">soft</span> ${fmt1(density)} image px per screen px (upscaled)`;
+  const rows = [
+    ['Frame', `<b>${Math.round(fr.w)} × ${Math.round(fr.h)}</b> UI, aspect ${(Math.round(fa * 100) / 100)} (${ratio(fr.w, fr.h)})`],
+    need.p ? ['Layer must cover', `<b>${Math.round(need.w)} × ${Math.round(need.h)}</b> UI (frame + ${need.p} each side)`] : null,
+    ['On this screen', `${Math.round(need.w * sc.s)} × ${Math.round(need.h * sc.s)} screen pixels`],
+    ['Asset', `<b>${aw} × ${ah}</b>, aspect ${(Math.round(ia * 100) / 100)} (${ratio(aw, ah)})`],
+    ['Fit', fit === 'cover' ? (crop > 0.005 ? `cover crops <b>${pct(crop)}</b> of the ${ia > fa ? 'width' : 'height'}` : 'cover: aspects match, nothing cropped') : fit],
+    ['Texture', `<b>${tw} × ${th}</b> = ${fmt1(tex)} MB`],
+    ['Wasted', `<b>${pct(1 - used / tex)}</b> of the texture is padding`],
+    ['Sharpness', dens],
+    ['Rule (≤ 2 × frame)', ok ? `<span class="tag ok">within</span> limit ${Math.round(lim.w)} × ${Math.round(lim.h)}`
+      : `<span class="tag bad">over</span> limit ${Math.round(lim.w)} × ${Math.round(lim.h)} (an exception)`],
+    ['Vanilla for scale', '480 × 300 → 512 × 512 = 1 MB, 45% wasted'],
+  ].filter(Boolean);
+  $('nums').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+
+  // ---- suggestions: for the frame's aspect (or the image's), sizes within the rule, least waste first ----
+  const aspect = fit === 'cover' ? need.w / need.h : (img ? img.naturalWidth / img.naturalHeight : ia);
+  const cands = [];
+  for (const TW of [256, 512, 1024, 2048]) for (const TH of [256, 512, 1024, 2048]) {
+    // the largest size of this aspect that fits the texture and the rule
+    let w = Math.min(TW, lim.w, TH * aspect, lim.h * aspect); let h = w / aspect;
+    w = Math.floor(w); h = Math.floor(h);
+    if (w < 64 || h < 64) continue;
+    if (pot(w) !== TW || pot(h) !== TH) continue;
+    const d = Math.min(w / (need.w * sc.s), h / (need.h * sc.s));
+    cands.push({ w, h, TW, TH, m: mb(TW, TH), waste: 1 - mb(w, h) / mb(TW, TH), d });
+  }
+  const seen = new Set();
+  const list = cands.filter(c => { const key = c.w + 'x' + c.h; if (seen.has(key)) return false; seen.add(key); return true; })
+    .sort((a, b) => a.m - b.m || a.waste - b.waste);
+  $('sugg').innerHTML = '<tr><td>asset</td><td>texture</td><td>MB</td><td>waste</td><td>sharp here</td></tr>'
+    + list.map(c => `<tr data-w="${c.w}" data-h="${c.h}"><td><b>${c.w} × ${c.h}</b></td><td>${c.TW} × ${c.TH}</td><td>${fmt1(c.m)}</td><td>${pct(c.waste)}</td>`
+      + `<td>${c.d >= 1 ? '<span class="tag ok">yes</span>' : c.d >= 0.8 ? '<span class="tag check">nearly</span>' : '<span class="tag bad">no</span>'} ${fmt1(c.d)}</td></tr>`).join('');
+  for (const tr of $('sugg').querySelectorAll('tr[data-w]')) tr.onclick = () => { $('aw').value = tr.dataset.w; $('ah').value = tr.dataset.h; render(); };
+}
+
+function ratio(w, h) {
+  const r = w / h;
+  const known = [[16, 10], [16, 9], [4, 3], [3, 2], [1, 1], [2, 3], [21, 9], [2, 1], [3, 1]];
+  for (const [a, b] of known) if (Math.abs(r - a / b) < 0.01) return `${a}:${b}`;
+  return `${fmt1(r)}:1`;
+}
+
+// ---- inputs ----
+let lastEdited = 'aw';
+for (const id of ['screenSel', 'scrW', 'scrH', 'scrS', 'fmt', 'fw', 'fh', 'align', 'fit', 'par', 'zoomDlg', 'ts']) $(id).addEventListener('input', render);
+for (const id of ['aw', 'ah']) $(id).addEventListener('input', () => {
+  lastEdited = id;
+  if (img && $('keepAspect').checked) {
+    const r = img.naturalWidth / img.naturalHeight;
+    if (id === 'aw') $('ah').value = Math.max(1, Math.round(+$('aw').value / r));
+    else $('aw').value = Math.max(1, Math.round(+$('ah').value * r));
+  }
+  render();
+});
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const i = new Image();
+  i.onload = () => { img = i; $('aw').value = i.naturalWidth; $('ah').value = i.naturalHeight;
+    $('srcNote').textContent = `${f.name}: ${i.naturalWidth} × ${i.naturalHeight} (${ratio(i.naturalWidth, i.naturalHeight)}).`; render(); };
+  i.src = URL.createObjectURL(f);
+});
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>

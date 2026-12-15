@@ -15,9 +15,9 @@ public final class Saga {
     private Saga() {}
 
     public static final String MOD_ID = "lastai_sagalib";
-    public static final String VERSION = "1.4.0";
+    public static final String VERSION = "1.5.0";
     /** Game versions this SagaLib was checked against; another one logs a warning. */
-    public static final List<String> KNOWN_GAME_VERSIONS = Arrays.asList("0.98a-RC8", "0.98.5a-RC5");
+    public static final List<String> KNOWN_GAME_VERSIONS = Arrays.asList("0.98a-RC8", "0.98.5a-RC5", "0.98.5a-RC10");
 
     private static volatile Content content = Content.empty();
 
@@ -43,6 +43,9 @@ public final class Saga {
             public boolean devMode() { return Global.getSettings().isDevMode(); }
 
             @Override
+            public boolean modEnabled(String mod) { return Global.getSettings().getModManager().isModEnabled(mod); }
+
+            @Override
             public JSONArray loadCsv(String path, String mod) throws Exception {
                 if (!Global.getSettings().getModManager().isModEnabled(mod)) throw new IllegalStateException("mod " + mod + " is not enabled");
                 return Global.getSettings().loadCSV(path, mod);
@@ -52,6 +55,8 @@ public final class Saga {
             if (p.error) SagaLog.error(p.toString());
             else SagaLog.warn(p.toString());
         }
+        // shared plugins: a visual made from an optional mod's visuals or images, that mod not enabled
+        for (java.util.Map.Entry<String, String> e : c.skippedVisuals.entrySet()) SagaLog.info("skipped visual " + e.getKey() + ": " + e.getValue());
         SagaLog.info("content: " + c.summary());
         content = c;
         // SagaLib 1.3: the content mods' lists of other mods, and which mods are enabled now

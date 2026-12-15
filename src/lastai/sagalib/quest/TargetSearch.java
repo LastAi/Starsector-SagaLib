@@ -1,6 +1,7 @@
 package lastai.sagalib.quest;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.FactionAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
@@ -187,8 +188,13 @@ final class TargetSearch {
         try { return ReqMode.valueOf(str(c, i)); } catch (IllegalArgumentException e) { return ReqMode.ANY; }
     }
 
+    /** Where "within/farther than N light-years" measures from; null when there is nothing to measure from. */
     private static Vector2f from(QuestDef.Criterion c, int i, Vector2f giverLoc) {
-        if ("player".equals(str(c, i)) || giverLoc == null) return Global.getSector().getPlayerFleet().getLocationInHyperspace();
+        if ("player".equals(str(c, i)) || giverLoc == null) {
+            // Task #84: a scatter at new game has no giver, and the player fleet doesn't exist yet
+            CampaignFleetAPI pf = Global.getSector() == null ? null : Global.getSector().getPlayerFleet();
+            return pf == null ? null : pf.getLocationInHyperspace();
+        }
         return giverLoc;
     }
 
@@ -199,6 +205,10 @@ final class TargetSearch {
             return;
         }
         String id = c.id;
+        if (("sysWithin".equals(id) || "sysOutside".equals(id)) && from(c, 0, giverLoc) == null) {
+            SagaLog.warnOnce("nofrom:" + owner + ":" + id, owner + ": " + id + " has nothing to measure from (no quest giver, and no player fleet yet, as at new game); skipped");
+            return;
+        }
         if ("sysTags".equals(id)) { if (r) m.requireSystemTags(mode(c, 0), list(c, 1)); else m.preferSystemTags(mode(c, 0), list(c, 1)); }
         else if ("sysInteresting".equals(id)) { if (r) m.requireSystemInterestingAndNotUnsafeOrCore(); else m.preferSystemInteresting(); }
         else if ("sysUnexplored".equals(id)) { if (r) m.requireSystemUnexplored(); else m.preferSystemUnexplored(); }

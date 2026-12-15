@@ -60,6 +60,13 @@ exception is logged and counts as no result. See [docs/FORMAT.md](docs/FORMAT.md
 mod's, or `"oneName": true` in a people file), `$personFirstName` and `$PersonFirstName` say the one
 name instead of vanilla's empty first name. See docs/FORMAT.md, "One-name characters".
 
+**Presentation** (SagaLib 1.5): illustrations in seven formats (standard to banner and strip)
+with frames, layers and animations (`SF_Visual`, `SF_Show visual`, `SF_Layer` swaps a layer),
+`person:<id>` portraits, options as picture cards or an icon bar (`SF_Cards`), pictures in option
+tooltips (`SF_OptionPicture`), paged option lists (`SF_Pages`), dialog layouts and fonts
+(`SF_Layout`), and full-screen exchange and document menus (`SF_Menu`). See docs/FORMAT.md, "Presentation", and
+docs/PRESENTATION.md for what was tried and what vanilla allows.
+
 Errors in the JSON are logged in `starsector.log` with the prefix `[SagaLib]`, the file and the
 JSON path; the bad object is skipped and the game keeps running.
 

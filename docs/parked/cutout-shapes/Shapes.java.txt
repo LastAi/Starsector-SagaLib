@@ -1,0 +1,133 @@
+package lastai.sagalib.core;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Illustration shapes (SagaLib 1.5, docs/FORMAT.md "Visuals"): the outline of a shape in a box, as
+ * a convex polygon around the box's centre, so the game layer draws it as one textured triangle fan
+ * (no stencil buffer needed). Also the part of an image that fills a box ("cover" / "contain").
+ */
+public final class Shapes {
+    private Shapes() {}
+
+    public static final List<String> NAMES = Collections.unmodifiableList(Arrays.asList(
+            "rect", "rounded", "oval", "circle", "hexagon", "octagon", "diamond", "arch"));
+
+    public static boolean known(String shape) { return NAMES.contains(shape); }
+
+    /**
+     * The outline of {@code shape} in a w×h box, as x,y pairs relative to the box's centre,
+     * counter-clockwise. {@code radius} is the corner radius of "rounded" (and the top of "arch").
+     * "circle" is the largest circle in the box; unknown shapes give "rect".
+     */
+    public static float[] outline(String shape, float w, float h, float radius) {
+        float hw = w / 2f, hh = h / 2f;
+        if ("oval".equals(shape)) return ellipse(hw, hh, 64);
+        if ("circle".equals(shape)) {
+            float r = Math.min(hw, hh);
+            return ellipse(r, r, 64);
+        }
+        if ("hexagon".equals(shape)) {
+            // flat top and bottom, points left and right (a quarter of the width each)
+            float q = Math.min(hw / 2f, hh * 0.577f);
+            return new float[]{-hw, 0, -hw + q, -hh, hw - q, -hh, hw, 0, hw - q, hh, -hw + q, hh};
+        }
+        if ("octagon".equals(shape)) {
+            float c = Math.min(hw, hh) * 0.586f; // the corner cut of a regular octagon in a square
+            return new float[]{-hw, -hh + c, -hw + c, -hh, hw - c, -hh, hw, -hh + c, hw, hh - c, hw - c, hh, -hw + c, hh, -hw, hh - c};
+        }
+        if ("diamond".equals(shape)) return new float[]{0, -hh, hw, 0, 0, hh, -hw, 0};
+        if ("rounded".equals(shape)) return rounded(hw, hh, clampRadius(radius, hw, hh), false);
+        if ("arch".equals(shape)) return rounded(hw, hh, Math.min(hw, hh * 2f), true);
+        return new float[]{-hw, -hh, hw, -hh, hw, hh, -hw, hh};
+    }
+
+    private static float clampRadius(float r, float hw, float hh) {
+        if (r <= 0) r = Math.min(hw, hh) * 0.15f;
+        return Math.min(r, Math.min(hw, hh));
+    }
+
+    private static float[] ellipse(float rx, float ry, int n) {
+        float[] out = new float[n * 2];
+        for (int i = 0; i < n; i++) {
+            double a = Math.PI * 2 * i / n - Math.PI / 2;
+            out[i * 2] = (float) (Math.cos(a) * rx);
+            out[i * 2 + 1] = (float) (Math.sin(a) * ry);
+        }
+        return out;
+    }
+
+    /** A rectangle with rounded corners; {@code topOnly}: only the two top corners (an arch). */
+    private static float[] rounded(float hw, float hh, float r, boolean topOnly) {
+        int seg = 10;
+        float[] out = new float[(topOnly ? 2 + 2 * (seg + 1) : 4 * (seg + 1)) * 2];
+        int k = 0;
+        // corners counter-clockwise from bottom-left (y grows upwards, as in the game's UI)
+        float[][] corners = {{-hw + r, -hh + r, 180}, {hw - r, -hh + r, 270}, {hw - r, hh - r, 0}, {-hw + r, hh - r, 90}};
+        for (int c = 0; c < 4; c++) {
+            boolean round = !topOnly || c >= 2;
+            if (!round) {
+                out[k++] = c == 0 ? -hw : hw;
+                out[k++] = -hh;
+                continue;
+            }
+            float cr = topOnly ? Math.min(r, hh * 2f) : r;
+            float cx = c == 0 || c == 3 ? -hw + cr : hw - cr;
+            float cy = c <= 1 ? -hh + cr : hh - cr;
+            for (int i = 0; i <= seg; i++) {
+                double a = Math.toRadians(corners[c][2] + 90.0 * i / seg);
+                out[k++] = cx + (float) Math.cos(a) * cr;
+                out[k++] = cy + (float) Math.sin(a) * cr;
+            }
+        }
+        return k == out.length ? out : Arrays.copyOf(out, k);
+    }
+
+    /**
+     * The outline moved {@code by} pixels towards the centre (per axis, so a rectangle's edges all
+     * move by the same amount). Used for soft edges and borders; convex shapes only.
+     */
+    public static float[] inset(float[] pts, float w, float h, float by) {
+        float sx = w <= 0 ? 0 : Math.max(0f, 1f - 2f * by / w);
+        float sy = h <= 0 ? 0 : Math.max(0f, 1f - 2f * by / h);
+        float[] out = new float[pts.length];
+        for (int i = 0; i < pts.length; i += 2) {
+            out[i] = pts[i] * sx;
+            out[i + 1] = pts[i + 1] * sy;
+        }
+        return out;
+    }
+
+    /**
+     * The part of an imgW×imgH image shown in a boxW×boxH box, as {x0, y0, x1, y1} fractions of the
+     * image (0..1). "cover" crops the image to the box's aspect, "contain" and "stretch" show all of
+     * it (contain: {@link #containBox} gives the drawn size). {@code zoom} ≥ 1 shows a smaller part,
+     * {@code panX}/{@code panY} (−1..1) move it inside the image.
+     */
+    public static float[] region(String fit, float imgW, float imgH, float boxW, float boxH, float zoom, float panX, float panY) {
+        float fw = 1f, fh = 1f;
+        if ("cover".equals(fit) && imgW > 0 && imgH > 0 && boxW > 0 && boxH > 0) {
+            float img = imgW / imgH, box = boxW / boxH;
+            if (img > box) fw = box / img;
+            else fh = img / box;
+        }
+        if (zoom > 1f) {
+            fw /= zoom;
+            fh /= zoom;
+        }
+        float cx = 0.5f + clamp(panX, -1f, 1f) * (1f - fw) / 2f;
+        float cy = 0.5f + clamp(panY, -1f, 1f) * (1f - fh) / 2f;
+        return new float[]{cx - fw / 2f, cy - fh / 2f, cx + fw / 2f, cy + fh / 2f};
+    }
+
+    /** The size {w, h} an image takes in a box with "contain": the whole image, its aspect kept. */
+    public static float[] containBox(float imgW, float imgH, float boxW, float boxH) {
+        if (imgW <= 0 || imgH <= 0) return new float[]{boxW, boxH};
+        float s = Math.min(boxW / imgW, boxH / imgH);
+        return new float[]{imgW * s, imgH * s};
+    }
+
+    public static float clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+}

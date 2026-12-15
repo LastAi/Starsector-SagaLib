@@ -98,6 +98,29 @@ public final class GameEffects implements Effects {
         if (messages) CampaignMessages.storyPoints(points);
     }
 
+    /**
+     * Task #100: a blueprint item for the player (vanilla's ship_bp / weapon_bp / fighter_bp special items, the
+     * same the player finds in salvage), with its "Gained" line. {@code kind}: ship, weapon or fighter.
+     */
+    public void blueprint(String kind, String id) {
+        String item = "ship".equals(kind) ? "ship_bp" : "weapon".equals(kind) ? "weapon_bp" : "fighter".equals(kind) ? "fighter_bp" : null;
+        if (item == null) {
+            SagaLog.error("blueprint \"" + kind + ":" + id + "\": the kind is ship, weapon or fighter");
+            return;
+        }
+        try {
+            CargoAPI one = Global.getFactory().createCargo(true);
+            one.addSpecial(new com.fs.starfarer.api.campaign.SpecialItemData(item, id), 1);
+            for (com.fs.starfarer.api.campaign.CargoStackAPI st : one.getStacksCopy()) {
+                cargo().addFromStack(st);
+                if (text != null) AddRemoveCommodity.addStackGainText(st, text);
+                if (messages) CampaignMessages.item(item, 1);
+            }
+        } catch (Throwable t) {
+            SagaLog.error("blueprint \"" + kind + ":" + id + "\" failed", t);
+        }
+    }
+
     /** Vanilla's salvage roller on one drop group; the items go to the player with "Gained …" lines. */
     @Override
     public void loot(String group, int chances, int value) {

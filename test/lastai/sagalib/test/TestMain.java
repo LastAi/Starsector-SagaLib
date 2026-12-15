@@ -16,6 +16,7 @@ public final class TestMain {
 
         Class<?>[] suites = {
                 ValueTests.class,
+                PoseTests.class,
                 RuleLineTests.class,
                 ConditionTests.class,
                 JsonTests.class,
@@ -34,6 +35,7 @@ public final class TestMain {
                 ModsTests.class,
                 VersionsTests.class,
                 BountyTests.class,
+                BountyAcceptTests.class,
                 PresenceTests.class,
                 SettingsTests.class,
                 NexerelinTests.class,
@@ -43,6 +45,7 @@ public final class TestMain {
                 FightTests.class,
                 QuietOpsTests.class,
                 NamesTests.class,
+                PresentationTests.class,
                 GoldenTests.class,
                 SandboxTests.class,
         };

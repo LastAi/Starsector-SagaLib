@@ -26,7 +26,7 @@ import java.util.Set;
 public final class Content {
     public static final String INDEX = "data/config/sagaforge/content.csv";
     public static final List<String> TYPES = Collections.unmodifiableList(
-            java.util.Arrays.asList("quest", "people", "factions", "system", "encounter", "profiles", "pool", "scatter", "strings", "translation", "events", "progress", "mods", "settings"));
+            java.util.Arrays.asList("quest", "people", "factions", "system", "encounter", "profiles", "pool", "scatter", "strings", "translation", "events", "progress", "mods", "settings", "visuals", "menu"));
 
     /** Where files come from: the game's loaders in game, files on disk in the tests. */
     public interface Source {
@@ -40,6 +40,9 @@ public final class Content {
 
         /** A CSV's rows (translations, SagaLib 1.2); null when missing. */
         default JSONArray loadCsv(String path, String mod) throws Exception { return null; }
+
+        /** SagaLib 1.5 (shared plugins): whether a mod is enabled, for visuals with modsWith / modsWithout / modsAny. */
+        default boolean modEnabled(String mod) { return true; }
     }
 
     public final Map<String, QuestDef> quests = new LinkedHashMap<String, QuestDef>();
@@ -55,6 +58,19 @@ public final class Content {
     /** Scatter at new game (SagaLib 1.2). */
     public final Map<String, lastai.sagalib.model.ScatterDef> scatters = new LinkedHashMap<String, lastai.sagalib.model.ScatterDef>();
     public final Problems problems = new Problems();
+    /** SagaLib 1.5: named visuals (shaped / animated illustrations) and card sets, from the visuals files. */
+    public final Map<String, lastai.sagalib.model.VisualsDef.Visual> visuals = new LinkedHashMap<String, lastai.sagalib.model.VisualsDef.Visual>();
+    public final Map<String, lastai.sagalib.model.VisualsDef.CardSet> cardSets = new LinkedHashMap<String, lastai.sagalib.model.VisualsDef.CardSet>();
+    /** SagaLib 1.5 dynamic visuals: image sets, id → (key → image reference), shown by "set:&lt;id&gt;/&lt;key&gt;". */
+    public final Map<String, Map<String, String>> imageSets = new LinkedHashMap<String, Map<String, String>>();
+    /**
+     * SagaLib 1.5 (shared plugins): visuals left out because their mod conditions don't hold (a visual
+     * that nests another mod's visual or shows its image set, that mod optional and not enabled):
+     * id → why. Not a problem: the content that shows them is guarded the same way.
+     */
+    public final Map<String, String> skippedVisuals = new LinkedHashMap<String, String>();
+    /** SagaLib 1.5: special menus (data/sagaforge/menus/<id>.json). */
+    public final Map<String, lastai.sagalib.model.MenuDef> menus = new LinkedHashMap<String, lastai.sagalib.model.MenuDef>();
     /** SagaLib 1.2: progress events (data/sagaforge/progress/<id>.json). */
     public final Map<String, lastai.sagalib.model.ProgressDef> progress = new LinkedHashMap<String, lastai.sagalib.model.ProgressDef>();
     /** SagaLib 1.2: world event schedulers (data/sagaforge/events/<id>.json). */
@@ -162,7 +178,35 @@ public final class Content {
             c.originals.putAll(replaced);
             c.add(id, type, mod, file, json, replaced);
         }
+        // SagaLib 1.5 (shared plugins): a visual whose mod conditions don't hold is left out before the
+        // nesting check, so another mod's missing visual inside it isn't an error
+        for (java.util.Iterator<lastai.sagalib.model.VisualsDef.Visual> it = c.visuals.values().iterator(); it.hasNext(); ) {
+            lastai.sagalib.model.VisualsDef.Visual v = it.next();
+            String why = gateBlocked(v.gate, src);
+            if (why != null) {
+                c.skippedVisuals.put(v.id, why);
+                it.remove();
+            }
+        }
+        // SagaLib 1.5: nested visuals point at visuals of any file, so they are checked once all are read
+        for (String[] p : lastai.sagalib.model.VisualsDef.nestingProblems(c.visuals)) c.problems.error(p[0], p[1], p[2]);
         return c;
+    }
+
+    /**
+     * Whether a load-time item's mod conditions hold with the mods enabled now (no start record yet:
+     * content is read when the game starts). null = they hold; else why not.
+     */
+    static String gateBlocked(ModGate g, Source src) {
+        if (g == null || g.isEmpty()) return null;
+        for (String id : g.with) if (!src.modEnabled(id)) return "needs " + id + " (not enabled)";
+        for (String id : g.without) if (src.modEnabled(id)) return "only without " + id;
+        for (List<String> group : g.any) {
+            boolean one = false;
+            for (String id : group) one |= src.modEnabled(id);
+            if (!one) return "needs one of " + ModGate.join(group);
+        }
+        return null;
     }
 
     /** SagaLib 1.3 (task #62): a mod's settings page (its LunaSettings.csv), read without LunaLib. */
@@ -514,8 +558,33 @@ public final class Content {
                     if (old != null) r.error("$.id", "scatter \"" + sc.id + "\" is already defined by " + old.source + "; this one is skipped");
                     else scatters.put(sc.id, sc);
                 }
+            } else if ("visuals".equals(type)) {
+                lastai.sagalib.model.VisualsDef vd = lastai.sagalib.model.VisualsDef.parse(json, r);
+                if (vd != null) {
+                    for (lastai.sagalib.model.VisualsDef.Visual v : vd.visuals) {
+                        lastai.sagalib.model.VisualsDef.Visual old = visuals.get(v.id);
+                        if (old != null) r.error("$.visuals", "visual \"" + v.id + "\" is already defined by " + old.source + "; this one is skipped");
+                        else visuals.put(v.id, v);
+                    }
+                    for (lastai.sagalib.model.VisualsDef.CardSet s : vd.cardSets) {
+                        lastai.sagalib.model.VisualsDef.CardSet old = cardSets.get(s.id);
+                        if (old != null) r.error("$.cards", "card set \"" + s.id + "\" is already defined by " + old.source + "; this one is skipped");
+                        else cardSets.put(s.id, s);
+                    }
+                    for (Map.Entry<String, Map<String, String>> e : vd.imageSets.entrySet()) {
+                        if (imageSets.containsKey(e.getKey())) r.error("$.imageSets", "image set \"" + e.getKey() + "\" is already defined by another visuals file; this one is skipped");
+                        else imageSets.put(e.getKey(), e.getValue());
+                    }
+                }
+            } else if ("menu".equals(type)) {
+                lastai.sagalib.model.MenuDef md = lastai.sagalib.model.MenuDef.parse(json, r);
+                if (md != null) {
+                    lastai.sagalib.model.MenuDef old = menus.get(md.id);
+                    if (old != null) r.error("$.id", "menu \"" + md.id + "\" is already defined by " + old.source + "; this one is skipped");
+                    else menus.put(md.id, md);
+                }
             } else {
-                r.error("", "unknown type \"" + type + "\" in " + INDEX + " (quest, people, factions, system, encounter, profiles, pool, scatter)");
+                r.error("", "unknown type \"" + type + "\" in " + INDEX + " (" + TYPES + ")");
             }
         } catch (Throwable t) {
             // a reader bug must never take the game down: report the file and go on
@@ -639,7 +708,7 @@ public final class Content {
     /** One line for the log. */
     public String summary() {
         return quests.size() + " quests, " + people.size() + " people, " + phrases.size() + " phrases, " + factions.size()
-                + " faction files, " + systems.size() + " systems, " + encounters.size() + " encounters, " + pools.size() + " pools, " + events.size() + " event schedulers, " + progress.size() + " progress events, " + profiles.size()
+                + " faction files, " + systems.size() + " systems, " + encounters.size() + " encounters, " + pools.size() + " pools, " + events.size() + " event schedulers, " + progress.size() + " progress events, " + (visuals.size() + cardSets.size() + menus.size() > 0 ? visuals.size() + " visuals, " + cardSets.size() + " card sets, " + menus.size() + " menus, " : "") + profiles.size()
                 + " test profiles from " + mods.size() + " mod(s); " + problems.errors() + " errors"
                 + (versioned.isEmpty() ? "" : "; " + versioned.size() + " items with versions")
                 + (settings.isEmpty() ? "" : "; " + settings.size() + " settings")

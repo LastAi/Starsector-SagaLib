@@ -25,6 +25,7 @@ import java.util.Map;
  * (PLAN.md §4.9), drawn through TextPanelAPI.addImage or beginTooltip() + TooltipMakerAPI.
  * <pre>
  *   SF_Show image &lt;category&gt; &lt;key&gt;     an image (one argument: an illustration key)
+ *   SF_Show visual &lt;visual&gt;            a named visual, shaped or animated (SagaLib 1.5)
  *   SF_Show faction &lt;id&gt;                crest, name and relationship bar
  *   SF_Show ships &lt;variant...&gt;          a row of ship icons
  *   SF_Show cargo &lt;item:qty...&gt;         a cargo grid
@@ -37,7 +38,7 @@ public class SF_Show extends SagaCommand {
     protected int minArgs() { return 2; }
 
     @Override
-    protected String usage() { return "image|faction|ships|cargo|heading|skills <args...>"; }
+    protected String usage() { return "image|visual|faction|ships|cargo|heading|skills <args...>"; }
 
     @Override
     protected boolean run(String ruleId, InteractionDialogAPI dialog, List<String> args, List<Token> params, Map<String, MemoryAPI> memoryMap) {
@@ -50,6 +51,7 @@ public class SF_Show extends SagaCommand {
             else text.addImage("illustrations", rest.get(0));
             return true;
         }
+        if ("visual".equals(what)) return SF_Visual.show(ruleId, dialog, rest.get(0), "text"); // SagaLib 1.5
         if ("faction".equals(what)) return faction(ruleId, text, rest.get(0));
         if ("ships".equals(what)) return ships(ruleId, text, rest);
         if ("cargo".equals(what)) return cargo(ruleId, text, rest);

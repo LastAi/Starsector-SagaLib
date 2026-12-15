@@ -7,8 +7,8 @@ import org.magiclib.achievements.MagicAchievement;
 import org.magiclib.achievements.MagicAchievementManager;
 
 /**
- * SagaLib's MagicLib achievements bridge (task #65), checked against MagicLib 1.5.6 (Saga Forge
- * FORMATS.md, "MagicLib 1.5.6 achievements"). Loaded by name only when MagicLib is enabled
+ * SagaLib's MagicLib achievements bridge (task #65), checked against MagicLib 1.5.6 and 1.6.1 (Saga Forge
+ * FORMATS.md, "MagicLib 1.5.6 achievements"; the calls are unchanged in 1.6.1, task #88). Loaded by name only when MagicLib is enabled
  * (game/Achievements). Does what MagicAchievementManager.completeAchievement(id) does, with the
  * player and the dialog's text panel so MagicLib shows its notice in the conversation.
  */

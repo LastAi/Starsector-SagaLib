@@ -31,6 +31,52 @@ final class UiLabels {
         return n[0];
     }
 
+    /** The non-blank texts of the labels under {@code root}, in order (buttons skipped); null if the tree can't be read. */
+    static List<String> texts(Object root) {
+        if (root == null || handle(root.getClass()) == NONE) return null;
+        List<String> out = new java.util.ArrayList<String>();
+        collect(root, 0, out, new int[]{0});
+        return out;
+    }
+
+    private static void collect(Object node, int depth, List<String> out, int[] seen) {
+        if (node == null || depth > 10 || seen[0]++ > 4000) return;
+        if (node instanceof ButtonAPI) return;
+        if (node instanceof LabelAPI) {
+            String t = ((LabelAPI) node).getText();
+            if (t != null && !t.trim().isEmpty()) out.add(t);
+            return;
+        }
+        MethodHandle h = handle(node.getClass());
+        if (h == NONE) return;
+        try {
+            Object r = h.invoke(node);
+            if (r instanceof List) for (Object c : (List<?>) r) collect(c, depth + 1, out, seen);
+        } catch (Throwable ignored) {
+            // unreadable part of the tree: keep what we have
+        }
+    }
+
+    /** The first node under {@code root} (breadth first, root included) that is a {@code type}, or null. */
+    static <T> T find(Object root, Class<T> type) {
+        java.util.ArrayDeque<Object> queue = new java.util.ArrayDeque<Object>();
+        if (root != null) queue.add(root);
+        int seen = 0;
+        while (!queue.isEmpty() && seen++ < 4000) {
+            Object node = queue.poll();
+            if (type.isInstance(node)) return type.cast(node);
+            MethodHandle h = handle(node.getClass());
+            if (h == NONE) continue;
+            try {
+                Object r = h.invoke(node);
+                if (r instanceof List) for (Object c : (List<?>) r) if (c != null) queue.add(c);
+            } catch (Throwable ignored) {
+                // unreadable part of the tree: skip it
+            }
+        }
+        return null;
+    }
+
     private static void walk(Object node, int depth, int[] n) {
         if (node == null || depth > 10 || n[1]++ > 4000) return;
         if (node instanceof ButtonAPI) return;

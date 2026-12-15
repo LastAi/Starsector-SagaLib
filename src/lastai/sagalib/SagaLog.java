@@ -20,6 +20,11 @@ public final class SagaLog {
 
     public static void error(String msg, Throwable t) { LOG.error("[SagaLib] " + msg, t); }
 
+    /** Logs a line only the first time {@code key} is seen. */
+    public static synchronized void infoOnce(String key, String msg) {
+        if (ONCE.add(key)) info(msg);
+    }
+
     /** Logs a warning only the first time {@code key} is seen. */
     public static synchronized void warnOnce(String key, String msg) {
         if (ONCE.add(key)) warn(msg);
